@@ -4,7 +4,7 @@ AI 运动科学教练系统。第一阶段是手机 Web App（GitHub Pages + iPh
 开发者：张书铭（Shuming），运动训练专业。用户界面全部用中文；回复用户也用中文。用户用 iPhone 16 Pro 测试，没有 Mac。
 
 线上地址：https://shumingzhang325-gif.github.io/coachmind/
-当前版本：v2.5（Service Worker 缓存名 coachmind-v24，每次发布都要加 1）
+当前版本：v2.5（Service Worker 缓存名 coachmind-v25，每次发布都要加 1）
 
 ## 文件
 - index.html：全部界面与样式（CSS 在 <style> 里，后面的规则覆盖前面的：依次是基础、皇家黑金、杂志封面风格）
@@ -14,9 +14,10 @@ AI 运动科学教练系统。第一阶段是手机 Web App（GitHub Pages + iPh
 - brain.js：大脑（v2.1）：鉴别诊断。observationsFromRecords 把视频（用当前带误差的规则重新判断）、实时捕捉记录转成观察；reason 用 RULES（现象 → 可能原因先验 → 鉴别证据）算出各能力的分数和可信度，输出训练重点、推理链、还不能确定的、需要的测试、安全提醒。教练“不认同”的结论排除
 - hrload.js：心率负荷（v2.1，v2.5 个体化）：心率区间（乳酸阈 LTHR → 心率储备 Karvonen → 最大心率百分比）、Edwards TRIMP、30 分钟计时估算 LTHR、读取 TCX/GPX/CSV、快捷指令网址导入、sRPE 与心率负荷对照提示。档案字段 hrRest、lthr、lthrDate、lthrMethod、lthrPace
 - session.js：一分钟备课（v2.3）：build 把计划里的一天按可用时间、器材、直道长度、当天状态排成一堂课（顺序、分时间、压缩、代替方案）；finish/check 教练修改后自检；move/setMin/remove/add 修改；library 本阶段可加的内容；timeline 场边时间线；logSession 结束时写入 RPE 和时长。界面在 app.js 的“一分钟备课”“场边模式”两节；备好的课存在档案 sessions[日期]，条件存在 prepCtx
+- fitness.js：健身增肌闭环：建档、停训适应、器械清单、四面静态体态几何、增肌周课表、碳循环饮食。纯计算，界面在 app.js「健身增肌」。体态用现有离线 PoseLandmarker 的 IMAGE 模式。阈值与热量为经验模板，需教练审核
 - docs/AUDIT.md：审查报告（审查标准、误差随帧率、发现的问题与修复、局限、手表接入路线；v2.2 新增“找错实验”和同行对比；v2.3 新增第九节“一分钟备课”与日期错误）
 - docs/knowledge/：技术纠正练习与训练周期依据（处方数字只取这里有出处的；没有出处写“暂无可靠依据”）
-- sports.js：项目技术库（按项群训练理论：速度性/快速力量性/耐力性/表现难美性/隔网对抗性/同场对抗性，11 个项目）。每个技术有 principles 字段，链接到知识库的原理
+- sports.js：项目技术库（按项群训练理论：速度性/快速力量性/耐力性/表现难美性/隔网对抗性/同场对抗性/增肌与力量，12 个项目）。每个技术有 principles 字段，链接到知识库的原理
 - knowledge.js：知识库宏观框架（v2.0）：19 条原理（v2.3 加“课内顺序”）（生物力学/运动生理/训练学/运动学习，每条有规律、原因、在哪体现、怎么测、适用边界、证据等级、文献）+ 训练闭环（模型→测量→诊断→处方→改善→复测）+ 测量可靠性表 + 争议（正方/反方/我们的做法）。文献只能引用 coach.js REFS 里已核对的条目
 - live.js：实时动作捕捉的纯计算（v2.0）：关节角度、One-Euro 去抖、视角检查、人体比例与“锁定”过滤、次数状态机、5 个动作（深蹲、深蹲·正面、反向纵跳、原地高抬腿、单腿站立）的指标与错误规则。阈值在 TH，需教练校准。界面在 app.js 的“实时动作捕捉”一节
 - img/opening.mp4、img/opening-poster.jpg：开屏与首页封面用的实拍视频（用户提供的 F1 车手片段，原片 1206×670/60fps，用 Real-ESRGAN realesr-general-x4v3 逐帧放大到 1920×1068，按 30fps 输出成 2 倍慢动作，约 7 秒，结尾淡出）。v1.6 起 cover.js（程序生成的日出田径场）已删除
@@ -71,6 +72,7 @@ AI 运动科学教练系统。第一阶段是手机 Web App（GitHub Pages + iPh
 - node test_load.js（负荷比值：21–27 天记录按实际天数折算，不虚高；日期用本地 ymd）
 - node test_sw.js（离线包单独缓存，不进 CORE 的 addAll；新版本保留离线包）
 - node test_training.js（处方带量与出处、三段式、纠正进下周课表与备课、调整周降量、减量期封顶、触地分级、测试进步）
+- node test_fitness.js（健身增肌：停训降载、器械过滤、伤病替换、四面体态几何、纠正映射、碳循环、无效输入）
 - 浏览器端：真实 MediaPipe 运行时在这个仓库的文件里，能联网时用 Playwright + Chromium 做端到端测试（注意用真实运行时，替身测不出 Emscripten 相关问题）。
 - 实时捕捉端到端：Chromium 加 --use-fake-device-for-media-stream --use-file-for-fake-video-capture=视频.y4m（ffmpeg 转 y4m）当摄像头。云端容器没有 GPU，只有 1–2 帧/秒，真机速度要在 iPhone 上看。Chromium 不支持 H.264，视频类测试用 VP9 副本。
 
