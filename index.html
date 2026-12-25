@@ -927,6 +927,53 @@ details.kb-p[open] { border-color: rgba(201,164,92,0.5); }
 .fit-guide p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
 .fit-step .btns { display: flex; gap: 6px; margin-top: 8px; }
 .fit-step .btns label, .fit-step .btns button { flex: 1; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 10px; border: 1px solid var(--rule); background: transparent; font-size: 13px; }
+
+/* ================= 首页工作台（v2.10）：紧凑暗金顶栏 + 功能卡片，不再用全屏封面 ================= */
+#v-home { max-width: 100%; overflow-x: hidden; }
+.desk { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px;
+  min-height: 64px; margin: 0 0 14px; padding: 6px 0 8px;
+  border-bottom: 1px solid rgba(201,164,92,0.28); }
+.desk-brand { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.desk-brand b { font-family: var(--serif); font-weight: 700; font-size: 22px; letter-spacing: 0.18em; color: var(--ivory); line-height: 1.1; }
+.desk-brand i { font-family: var(--editorial); font-style: italic; font-weight: 400; font-size: 14px; letter-spacing: 0.04em; color: rgba(242,237,228,0.72); }
+.desk .mnav { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 10px; margin: 0; }
+.desk .mnav button, .desk .mnav a { background: none; border: 0; padding: 0 2px; min-height: 36px; font: 500 12px/1 var(--font);
+  letter-spacing: 0.06em; color: rgba(242,237,228,0.78); text-decoration: none; border-bottom: 1.5px solid transparent; cursor: pointer; white-space: nowrap; }
+.desk .mnav button[aria-pressed="true"], .desk .mnav .desk-fit { color: var(--gold); }
+.desk .mnav button[data-w][aria-pressed="true"] { border-bottom-color: var(--gold); }
+.desk-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 0 16px; }
+.desk-card { display: flex; flex-direction: column; align-items: flex-start; text-align: left; width: 100%; min-width: 0;
+  min-height: 128px; padding: 12px 12px 14px; background: #101011; border: 1px solid var(--line); border-radius: 4px;
+  color: var(--ivory); cursor: pointer; }
+.desk-card:active { background: #161617; }
+.desk-card .eyebrow { font-family: var(--font); font-size: 11px; font-weight: 500; letter-spacing: 0.16em; color: var(--gold); margin: 0 0 8px; }
+.desk-card h2 { font-family: var(--serif); font-weight: 700; font-size: 17px; letter-spacing: 0.02em; color: var(--ivory); margin: 0 0 6px; line-height: 1.3; }
+.desk-card .desk-sub { margin: 0 0 12px; font-size: 12px; line-height: 1.45; color: rgba(242,237,228,0.68); }
+.desk-card .desk-go { margin-top: auto; font-size: 12px; letter-spacing: 0.12em; color: var(--ivory); border-bottom: 1px solid rgba(201,164,92,0.75); padding-bottom: 2px; }
+.desk-event { margin: 0 0 22px; padding: 12px 14px; border: 1px solid var(--line); background: #0E0E0F; }
+.desk-event .eyebrow { font-size: 11px; letter-spacing: 0.16em; color: var(--gold); margin: 0 0 6px; }
+.desk-event h2 { font-family: var(--serif); font-size: 18px; letter-spacing: 0.06em; margin: 0 0 6px; }
+.desk-event .italic { margin: 0 0 8px; font-size: 13px; line-height: 1.5; color: rgba(242,237,228,0.72); font-style: normal; }
+.desk-event .link { font-size: 13px; letter-spacing: 0.08em; color: var(--ivory); border-bottom: 1px solid rgba(201,164,92,0.75); padding: 0 0 2px; background: none; border-top: 0; border-left: 0; border-right: 0; min-height: 36px; cursor: pointer; }
+@media (max-width: 699px) {
+  .desk { align-items: flex-start; }
+  .desk-brand { width: 100%; }
+  .desk .mnav { width: 100%; justify-content: flex-start; }
+}
+@media (max-width: 380px) {
+  .desk-card { padding: 12px 10px 12px; }
+  .desk-card h2 { font-size: 16px; letter-spacing: 0; }
+  .desk-card .desk-go { letter-spacing: 0.06em; }
+}
+@media (min-width: 700px) {
+  .desk { flex-wrap: nowrap; min-height: 68px; }
+  .desk-grid { grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .desk-card { min-height: 148px; padding: 16px; }
+  .desk-card h2 { font-size: 20px; }
+}
+@media (min-width: 700px) and (max-width: 1023px) {
+  .desk-grid { grid-template-columns: 1fr 1fr; }
+}
 .fit-limits { display: grid; gap: 8px; margin-top: 8px; }
 .fit-limits button { width: 100%; text-align: left; min-height: 44px; border-radius: 12px; border: 1px solid var(--rule); background: transparent; padding: 8px 12px; }
 .fit-limits button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
@@ -965,50 +1012,44 @@ details.kb-p[open] { border-color: rgba(201,164,92,0.5); }
 <main>
 <!-- 首页 -->
 <section class="view on" id="v-home">
-  <div class="hero intro" id="hero">
-    <video class="hero-vid" id="heroVid" muted playsinline loop preload="none" poster="img/opening-poster.jpg" aria-hidden="true"></video>
-    <div class="hero-veil" aria-hidden="true"></div>
-    <header class="mast">
-      <div class="brand"><b>知练</b><i>The Science of Speed &amp; Power</i></div>
-      <nav class="mnav" aria-label="导航">
-        <button data-w="sprint" aria-pressed="true">短跑</button><button data-w="lift" aria-pressed="false">举重</button><a href="#sportsSec">项目</a><a href="#peopleSec">运动员</a>
-      </nav>
-    </header>
-    <div class="feature">
-      <p class="eyebrow" id="heroEyebrow">第一章　速度</p>
-      <h1 id="heroTitle">SPRINT</h1>
-      <p class="issue" id="heroIssue">Chapter I · The Anatomy of Speed</p>
-    </div>
-    <div class="scroll" aria-hidden="true"><span>SCROLL</span><i></i></div>
-  </div>
+  <header class="desk" id="desk">
+    <div class="desk-brand"><b>知练</b><i>CoachMind</i></div>
+    <nav class="mnav" aria-label="快捷导航">
+      <button type="button" class="desk-fit" id="goFitNav">增肌闭环</button>
+      <button type="button" data-w="sprint" aria-pressed="true">短跑</button>
+      <button type="button" data-w="lift" aria-pressed="false">举重</button>
+      <a href="#sportsSec">项目</a>
+      <a href="#peopleSec">运动员</a>
+    </nav>
+  </header>
 
-    <div class="stories below">
-      <section class="story">
-        <p class="eyebrow">视频分析</p>
-        <h2 id="heroStory">看清每一次触地</h2>
-        <p class="italic" id="heroLine">Where speed meets science.</p>
-        <button class="btn line" id="heroGo" data-action="sprint">分析一段短跑视频</button>
-      </section>
-      <section class="story">
-        <p class="eyebrow">实时动作捕捉</p>
-        <h2>边练边看</h2>
-        <p class="italic">Real-time form, rep by rep.</p>
-        <button class="btn line" id="goLive">打开实时捕捉</button>
-      </section>
-      <section class="story">
-        <p class="eyebrow">知识库</p>
-        <h2>先懂原理，再练动作</h2>
-        <p class="italic">Principles before prescriptions.</p>
-        <button class="btn line" id="goKb">进入知识库</button>
-      </section>
-      <section class="story">
-        <p class="eyebrow">健身增肌</p>
-        <h2>停训回归，也能按课表练</h2>
-        <p class="italic">Profile, posture, plan, plate.</p>
-        <button class="btn line" id="goFit">打开增肌闭环</button>
-      </section>
-      <section class="story" id="heroEvent"></section>
-    </div>
+  <div class="desk-grid">
+    <button type="button" class="desk-card" id="goFit">
+      <p class="eyebrow">健身增肌闭环</p>
+      <h2>按课表练</h2>
+      <p class="desk-sub">建档、课表与饮食</p>
+      <span class="desk-go">打开增肌闭环</span>
+    </button>
+    <button type="button" class="desk-card" id="goLive">
+      <p class="eyebrow">实时动作捕捉</p>
+      <h2>边练边看</h2>
+      <p class="desk-sub">次数、角度与错误提示</p>
+      <span class="desk-go">打开实时捕捉</span>
+    </button>
+    <button type="button" class="desk-card" id="heroGo" data-action="sprint">
+      <p class="eyebrow">视频分析</p>
+      <h2 id="heroStory">看清每一次触地</h2>
+      <p class="desk-sub" id="heroLine">慢动作逐帧看技术</p>
+      <span class="desk-go" id="heroGoLabel">分析短跑视频</span>
+    </button>
+    <button type="button" class="desk-card" id="goKb">
+      <p class="eyebrow">知识库</p>
+      <h2>先懂原理</h2>
+      <p class="desk-sub">测量、诊断与处方边界</p>
+      <span class="desk-go">进入知识库</span>
+    </button>
+  </div>
+  <section class="desk-event" id="heroEvent"></section>
 
   <div class="sechead" id="sportsSec"><h2>项目技术库</h2></div>
   <div class="chips" id="sportGroups"></div>

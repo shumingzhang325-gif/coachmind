@@ -1,0 +1,23 @@
+// 首页工作台：不再出现全屏杂志封面；顶栏与四张功能卡在；脚本对旧封面节点做了空值保护
+const fs = require("fs");
+let ok = true; const chk = (c, m) => { console.log((c ? "✓ " : "✗ ") + m); if (!c) ok = false; };
+const html = fs.readFileSync("../index.html", "utf8");
+const app = fs.readFileSync("../app.js", "utf8");
+const homeStart = html.indexOf('id="v-home"');
+const homeEnd = html.indexOf("<!-- 1 选视频 -->");
+const home = homeStart >= 0 && homeEnd > homeStart ? html.slice(homeStart, homeEnd) : "";
+chk(home.length > 200, "能截取首页 #v-home 片段");
+chk(!/id="hero"/.test(html), "首页没有 #hero 全屏封面");
+chk(!/id="heroVid"/.test(html), "首页没有封面视频 #heroVid");
+chk(!/第一章/.test(home) && !/>SPRINT</.test(home) && !/SCROLL/.test(home), "首页工作台没有第一章 / SPRINT / SCROLL");
+chk(!/opening-poster\.jpg/.test(home), "首页工作台不用开屏海报当背景");
+chk(/id="desk"/.test(home) && /知练/.test(home) && /CoachMind/.test(home), "有紧凑顶栏与品牌名");
+chk(/id="goFitNav"/.test(home) && /data-w="sprint"/.test(home) && /data-w="lift"/.test(home), "顶栏有增肌闭环与短跑/举重切换");
+chk(/href="#sportsSec"/.test(home) && /href="#peopleSec"/.test(home), "顶栏有项目与运动员入口");
+chk(/id="goFit"/.test(home) && /id="goLive"/.test(home) && /id="heroGo"/.test(home) && /id="goKb"/.test(home), "第一屏有四张功能卡");
+chk(/id="opening"/.test(html) && /id="openSkip"/.test(html), "开屏动画节点仍在");
+chk(app.includes('const hero = $("hero")') && app.includes("if (hero)"), "app.js 对 #hero 做了空值保护");
+chk(app.includes('const v = $("heroVid"); if (!v) return'), "app.js 对 #heroVid 做了空值保护");
+chk(app.includes('if ($("heroGo"))'), "app.js 对 #heroGo 做了空值保护");
+chk(app.includes("setText(\"heroTitle\"") && app.includes("setText(\"heroEyebrow\""), "旧封面标题节点缺失时不报错");
+console.log(ok ? "\n全部通过 ✓" : "\n有失败 ✗"); process.exit(ok ? 0 : 1);

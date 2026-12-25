@@ -4,10 +4,10 @@ AI 运动科学教练系统。第一阶段是手机 Web App（GitHub Pages + iPh
 开发者：张书铭（Shuming），运动训练专业。用户界面全部用中文；回复用户也用中文。用户用 iPhone 16 Pro 测试，没有 Mac。
 
 线上地址：https://shumingzhang325-gif.github.io/coachmind/
-当前版本：v2.9（Service Worker 缓存名 coachmind-v29，每次发布都要加 1）
+当前版本：v2.10（Service Worker 缓存名 coachmind-v30，每次发布都要加 1）
 
 ## 文件
-- index.html：全部界面与样式（CSS 在 <style> 里，后面的规则覆盖前面的：依次是基础、皇家黑金、杂志封面风格）
+- index.html：全部界面与样式（CSS 在 <style> 里，后面的规则覆盖前面的：依次是基础、皇家黑金、杂志封面风格、首页工作台）
 - app.js：主程序：视频读取、逐帧识别、选人跟踪、标定、结果页、IndexedDB 存储、运动员与计划界面
 - engine.js：分析算法（头部内嵌 CM_THRESHOLDS 与 CM_CARDS）。源码在 dev/engine_src.js，改源码后把 engine.js 头部（阈值与知识卡）+ engine_src.js 拼回去
 - coach.js：速度模型、七维画像、多学科分析、周期计划（短跑 + 5 个项群计划库 GROUP_PLANS）、每日状态。导出 ymd/parseYmd（本地日期）、LOAD/blockLoad/HIGH（session.js 用）。v2.1 计划：从档案 planStart 固定起点按日期推进；opts.focus 来自 brain.js；按年龄（birthYear）、训练年限（trainingYears）、伤病（injuries: [{part, status: current|history}]）改写内容；adjustDay 按当天打卡降强度；loadCheck 自检急性/慢性负荷比 ≤ 1.3，阶段切换自动“过渡周”。v2.4：诊断卡处方带组次数与出处；drillsFromHits 把纠正练习排进下周课表；cardSections 三段式；调整周按 DELOAD_FACTOR（默认 0.6，经验值）真降量；减量期封顶 2 周、训练量约 70%→50%；跳跃触地按水平分级；测试进步用 SWC 判断（无本队数据不判断）
@@ -22,7 +22,7 @@ AI 运动科学教练系统。第一阶段是手机 Web App（GitHub Pages + iPh
 - sports.js：项目技术库（按项群训练理论：速度性/快速力量性/耐力性/表现难美性/隔网对抗性/同场对抗性/增肌与力量，12 个项目）。每个技术有 principles 字段，链接到知识库的原理
 - knowledge.js：知识库宏观框架（v2.0）：19 条原理（v2.3 加“课内顺序”）（生物力学/运动生理/训练学/运动学习，每条有规律、原因、在哪体现、怎么测、适用边界、证据等级、文献）+ 训练闭环（模型→测量→诊断→处方→改善→复测）+ 测量可靠性表 + 争议（正方/反方/我们的做法）。文献只能引用 coach.js REFS 里已核对的条目
 - live.js：实时动作捕捉的纯计算（v2.0）：关节角度、One-Euro 去抖、视角检查、人体比例与“锁定”过滤、次数状态机、5 个动作（深蹲、深蹲·正面、反向纵跳、原地高抬腿、单腿站立）的指标与错误规则。阈值在 TH，需教练校准。界面在 app.js 的“实时动作捕捉”一节
-- img/opening.mp4、img/opening-poster.jpg：开屏与首页封面用的实拍视频（用户提供的 F1 车手片段，原片 1206×670/60fps，用 Real-ESRGAN realesr-general-x4v3 逐帧放大到 1920×1068，按 30fps 输出成 2 倍慢动作，约 7 秒，结尾淡出）。v1.6 起 cover.js（程序生成的日出田径场）已删除
+- img/opening.mp4、img/opening-poster.jpg：开屏用的实拍视频（用户提供的 F1 车手片段，原片 1206×670/60fps，用 Real-ESRGAN realesr-general-x4v3 逐帧放大到 1920×1068，按 30fps 输出成 2 倍慢动作，约 7 秒，结尾淡出）。v1.6 起 cover.js（程序生成的日出田径场）已删除。v2.10 起首页不再循环播放这段视频，开屏结束后直接进入工作台
 - sw.js：离线缓存。模型和运算库（约 19 MB）放独立缓存 coachmind-offline-v1，不进 CORE 的 addAll；发版换 CACHE 名时保留离线包。app.js 首次打开后后台逐个下载校验
 - vision_bundle.mjs、vision_wasm_internal.js/.wasm、pose_landmarker_full.task、mp4box.all.min.js：离线识别文件。不要改动、不要用 Git LFS
   - vision_bundle.mjs、vision_wasm_internal.js、vision_wasm_internal.wasm 这 3 个 MediaPipe 文件必须是同一版本（@mediapipe/tasks-vision 0.10.14，与 app.js 的 MP_VERSION 一致）。仓库里的 vision_wasm_nosimd_internal.js/.wasm 也是 0.10.14，app.js 目前不加载它们
@@ -75,11 +75,13 @@ AI 运动科学教练系统。第一阶段是手机 Web App（GitHub Pages + iPh
 - node test_sw.js（离线包单独缓存，不进 CORE 的 addAll；新版本保留离线包）
 - node test_training.js（处方带量与出处、三段式、纠正进下周课表与备课、调整周降量、减量期封顶、触地分级、测试进步）
 - node test_fitness.js（健身增肌：停训降载、器械过滤、伤病替换、四面体态几何、骨节比例、视频动作扫描受限判定、受限联动课表器械、纠正映射、碳循环、镜头抓组、语音解析、异常触发、证据包、无效输入；v2.8 食材库生熟重、高/中/低碳配餐误差、等量换食材、晨重 ±150 kcal 校准与还原；v2.9 举铁动作全量映射、状态机入框/结束、语音限频与代偿喊停、接力排查、组间对比）
+- node test_home.js（首页工作台：无全屏杂志封面；顶栏与四张功能卡；旧封面节点空值保护）
 - 浏览器端：真实 MediaPipe 运行时在这个仓库的文件里，能联网时用 Playwright + Chromium 做端到端测试（注意用真实运行时，替身测不出 Emscripten 相关问题）。
 - 实时捕捉端到端：Chromium 加 --use-fake-device-for-media-stream --use-file-for-fake-video-capture=视频.y4m（ffmpeg 转 y4m）当摄像头。云端容器没有 GPU，只有 1–2 帧/秒，真机速度要在 iPhone 上看。Chromium 不支持 H.264，视频类测试用 VP9 副本。
 
 ## 设计规范（用户多次反馈后确定）
-- 开屏（v1.6，v2.7 改为自动进入）：全屏实拍视频 + 参考高端网站的排版：左上品牌、右上“跳过”，左下眉题小字 → 大号衬线双行标题（第二行斜体）→ 中文标语 → 白色胶囊按钮“开始训练”，文字逐行升起。约 1.4 秒后自动彻底隐藏并进入首页，不必再点“开始训练”；点屏幕或“跳过”立刻进入。同一次会话刷新不再重播。低电量模式不能自动播放时用静帧，同样按时进入。首页封面循环播放同一段视频（压暗）。
+- 开屏（v1.6，v2.7 改为自动进入）：全屏实拍视频 + 参考高端网站的排版：左上品牌、右上“跳过”，左下眉题小字 → 大号衬线双行标题（第二行斜体）→ 中文标语 → 白色胶囊按钮“开始训练”，文字逐行升起。约 1.4 秒后自动彻底隐藏并进入首页，不必再点“开始训练”；点屏幕或“跳过”立刻进入。同一次会话刷新不再重播。低电量模式不能自动播放时用静帧，同样按时进入。
+- 首页（v2.10）：开屏结束后直接是工作台。顶部紧凑暗金顶栏（约 64–88px）：左边「知练 CoachMind」，右边快捷导航（增肌闭环 / 短跑·举重 / 项目 / 运动员）。顶栏下方第一屏是功能卡片：健身增肌闭环、实时动作捕捉、视频分析、知识库。不再出现全屏杂志封面、SPRINT 大标题或 F1 背景。
 - 版权：开屏视频是用户自己选定的 F1 宣传片段（含 Red Bull 等商标），用户已知晓公开使用的版权风险并决定使用；以后如换成自拍或免费可商用素材，只需替换 img/opening.mp4 和 img/opening-poster.jpg。
 - 黑色底 + 象牙白文字；金色只做点缀（小标题、细线、按钮细边框）。用户认为大面积金色“土”。
 - 字体：标题 Cinzel/Didot，斜体 Cormorant Garamond/Baskerville，中文宋体（Songti SC）。fonts/ 下的开源字体可选。

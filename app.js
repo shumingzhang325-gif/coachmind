@@ -1267,10 +1267,10 @@
       box.innerHTML = `<p class="eyebrow">即将到来</p><h2>${esc(next.a.name)}　${esc(sp ? sp.name : "")}</h2>
         <p class="italic">${esc(next.a.goalText || (Number.isFinite(next.a.goalTime) ? `目标 ${next.a.goalTime} 秒` : "目标比赛"))}<br>${next.a.goalDate.replace(/-/g, ".")} · 还有 ${next.d} 天</p>
         <button class="link" id="heroEventGo">查看训练计划</button>`;
-      $("heroEventGo").onclick = () => openAthlete(next.a.id);
+      const go = $("heroEventGo"); if (go) go.onclick = () => openAthlete(next.a.id);
     } else {
-      box.innerHTML = `<p class="eyebrow">运动员</p><h2>建立第一份档案</h2><p class="italic">One athlete, one plan.<br>目标、测试、每日状态，都在这里。</p><button class="link" id="heroEventGo">添加运动员</button>`;
-      $("heroEventGo").onclick = () => { const b = $("addPerson"); if (b) b.click(); };
+      box.innerHTML = `<p class="eyebrow">运动员</p><h2>建立第一份档案</h2><p class="italic">目标、测试、每日状态，都在这里。</p><button class="link" id="heroEventGo">添加运动员</button>`;
+      const go = $("heroEventGo"); if (go) go.onclick = () => { const b = $("addPerson"); if (b) b.click(); };
     }
   }
   async function renderPeople() {
@@ -2309,7 +2309,7 @@
   $("liveStart").onclick = startLive;
   $("liveFlip").onclick = async () => { LV.facing = LV.facing === "user" ? "environment" : "user"; if (LV.running) { stopLive(false); await startLive(); } else toast(LV.facing === "user" ? "已切换到前置镜头" : "已切换到后置镜头"); };
   $("liveVoice").onclick = () => { LV.voice = !LV.voice; $("liveVoice").setAttribute("aria-pressed", LV.voice); $("liveVoice").textContent = "语音：" + (LV.voice ? "开" : "关"); if (!LV.voice && "speechSynthesis" in window) speechSynthesis.cancel(); };
-  $("goLive").onclick = () => openLive();
+  if ($("goLive")) $("goLive").onclick = () => openLive();
   document.addEventListener("visibilitychange", () => { if (document.hidden && LV.running) stopLive(true); });
 
   // ---------------- 健身增肌闭环 ----------------
@@ -3034,7 +3034,7 @@
         ${d.refs.map(r => `<p class="kb-ref">${refText(r)}</p>`).join("")}</div>`).join("");
     }
   }
-  $("goKb").onclick = () => openKb("loop");
+  if ($("goKb")) $("goKb").onclick = () => openKb("loop");
   // 结果页：技术要点检查（教练逐条判断）+ 常见错误对照
   function renderChecklist() {
     const box = $("checkBox");
@@ -3048,37 +3048,44 @@
     box.querySelectorAll(".ck button").forEach(b => b.onclick = () => { const i = b.dataset.i; S.checks[i] = S.checks[i] === b.dataset.v ? "" : b.dataset.v; renderChecklist(); });
   }
 
-  // ---------------- 封面 ----------------
+  // ---------------- 首页工作台 ----------------
   const HERO = {
-    sprint: { title: "SPRINT", eyebrow: "第一章　速度", issue: "Chapter I · The Anatomy of Speed", story: "看清每一次触地", line: "Where speed meets science.", go: "分析一段短跑视频", action: "sprint" },
-    lift: { title: "POWER", eyebrow: "第二章　力量", issue: "Chapter II · The Path of the Bar", story: "看清杠铃走过的每一厘米", line: "Where strength meets precision.", go: "分析一段举重视频", action: "clean" },
+    sprint: { title: "SPRINT", eyebrow: "第一章　速度", issue: "Chapter I · The Anatomy of Speed", story: "看清每一次触地", line: "慢动作逐帧看技术", go: "分析短跑视频", action: "sprint" },
+    lift: { title: "POWER", eyebrow: "第二章　力量", issue: "Chapter II · The Path of the Bar", story: "看清杠铃轨迹", line: "侧面慢动作看发力", go: "分析举重视频", action: "clean" },
   };
+  function setText(id, text) { const el = $(id); if (el) el.textContent = text; }
   function setWorld(w) {
     const H = HERO[w] || HERO.sprint;
     document.querySelectorAll(".mnav button[data-w]").forEach(b => b.setAttribute("aria-pressed", b.dataset.w === w));
-    $("heroTitle").textContent = H.title; $("heroLine").textContent = H.line; $("heroEyebrow").textContent = H.eyebrow;
-    $("heroIssue").textContent = H.issue; $("heroStory").textContent = H.story;
-    $("heroGo").textContent = H.go; $("heroGo").dataset.action = H.action;
+    setText("heroTitle", H.title); setText("heroLine", H.line); setText("heroEyebrow", H.eyebrow);
+    setText("heroIssue", H.issue); setText("heroStory", H.story);
+    const go = $("heroGo");
+    if (go) {
+      go.dataset.action = H.action;
+      const label = $("heroGoLabel");
+      if (label) label.textContent = H.go; else if (!go.querySelector("h2")) go.textContent = H.go;
+    }
     try { localStorage.setItem("cm_world", w); } catch (e) { /* 忽略 */ }
   }
-  let videoUrlP = null;   // 开屏与封面共用的视频 blob 地址（见 videoUrl）
-  // 开场：本次打开第一次先播实拍开屏，之后直接进封面
+  let videoUrlP = null;   // 开屏视频 blob 地址（见 videoUrl）
+  // 开场：本次打开第一次先播实拍开屏，之后直接进工作台
   {
     const hero = $("hero");
     let seen = false; try { seen = sessionStorage.getItem("cm_intro") === "1"; sessionStorage.setItem("cm_intro", "1"); } catch (e) { /* 忽略 */ }
-    const reveal = () => hero.classList.remove("intro");
+    const reveal = () => { if (hero) hero.classList.remove("intro"); };
     const reduced = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
     const importingHr = /(?:\?|&|#)import_hr(?:=|&|$|\?)/.test(location.search + location.hash);
     const opening = !seen && !reduced && !importingHr;   // 快捷指令导入时跳过开屏，直接确认写入
     if (opening) playOpening(() => { reveal(); playHeroVid(); }); else { playHeroVid(); setTimeout(reveal, 300); }
   }
-  // 首页封面视频：离开首页时暂停省电，回到首页再播；不能自动播放时停在静帧
+  // 首页封面视频已去掉；若旧节点还在则离开首页时暂停
   function playHeroVid() {
     const v = $("heroVid"); if (!v) return;
     videoUrl().then(u => { if (v.src !== u) v.src = u; return startVid(v); }).catch(() => {});
   }
-  document.addEventListener("visibilitychange", () => { const v = $("heroVid"); if (v && document.hidden) v.pause(); else if (v && $("v-home").classList.contains("on")) playHeroVid(); });
-  $("hero").addEventListener("click", () => { const v = $("heroVid"); if (v && v.paused) playHeroVid(); });
+  document.addEventListener("visibilitychange", () => { const v = $("heroVid"); if (v && document.hidden) v.pause(); else if (v && $("v-home") && $("v-home").classList.contains("on")) playHeroVid(); });
+  const heroBox = $("hero");
+  if (heroBox) heroBox.addEventListener("click", () => { const v = $("heroVid"); if (v && v.paused) playHeroVid(); });
   // 视频先整段下载成 blob 再播放：Safari 播放 Service Worker 返回的视频经常失败，blob 地址最稳，离线也能播
   function videoUrl() {
     if (!videoUrlP) videoUrlP = fetch("img/opening.mp4").then(r => { if (!r.ok) throw new Error("视频 " + r.status); return r.blob(); })
@@ -3124,8 +3131,9 @@
   }
   document.querySelectorAll(".mnav button[data-w]").forEach(b => b.onclick = () => setWorld(b.dataset.w));
   document.querySelectorAll(".mnav a").forEach(l => l.onclick = e => { e.preventDefault(); const t = document.querySelector(l.getAttribute("href")); if (t) t.scrollIntoView({ behavior: "smooth", block: "start" }); });
-  $("heroGo").onclick = () => startNew($("heroGo").dataset.action);
-  setWorld(localStorage.getItem("cm_world") || "sprint");
+  if ($("heroGo")) $("heroGo").onclick = () => startNew($("heroGo").dataset.action);
+  if ($("goFitNav")) $("goFitNav").onclick = () => openFit();
+  setWorld((() => { try { return localStorage.getItem("cm_world") || "sprint"; } catch (e) { return "sprint"; } })());
 
   // ---------------- 启动 ----------------
   if (!window.CM_PREVIEW && "serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
