@@ -37,7 +37,7 @@ var CM_THRESHOLDS = {
  }
 };
 var CM_CARDS = {
- "_说明": "知识卡：指标异常 → 可能原因（假设） → 验证测试 → 训练处方 → 依据。文献条目已在 PubMed 核对过题目与 DOI；'专家经验'条目需老师/教练审核后才能升级。",
+ "_说明": "知识卡：指标异常 → 可能原因（假设） → 验证测试 → 训练处方 → 依据。文献条目已在 PubMed 核对过题目与 DOI；'专家经验'条目需老师/教练审核后才能升级。 处方数字只取 docs/knowledge/ 中有出处的；没有出处的写“暂无可靠依据”。",
  "cards": [
   {
    "id": "SP-01",
@@ -67,9 +67,9 @@ var CM_CARDS = {
     }
    ],
    "prescriptions": {
-    "A": "低幅度、快速的快速伸缩复合练习（如连续栏架跳、弹跳跑），强调短触地；配合最大力量训练打基础",
-    "B": "见 SP-02 着地距离卡片",
-    "C": "速度耐力训练（如 120–150 m 重复跑），并在疲劳状态下保持技术要求"
+    "A": "快速伸缩复合练习（连续栏架跳、弹跳跑），强调短触地：每周 1–2 次，连续 6–8 周（Ramirez-Campillo 2018/2020：每周 1 次与 2 次效果相近）；每课触地次数按水平定：初级 80–100、中级 100–120、高级 120–140（NSCA 教材，休赛期）；组间间歇：暂无可靠依据；配合最大力量训练打基础",
+    "B": "技术练习：直腿跑、A/B 步、小步跑，强调着地点靠近重心下方；组次与强度：暂无可靠依据（专家经验，需教练现场确认）（同 SP-02 A）",
+    "C": "速度耐力训练（如 120–150 m 重复跑），并在疲劳状态下保持技术要求；组次与间歇：暂无可靠依据"
    },
    "evidence": [
     {
@@ -88,7 +88,10 @@ var CM_CARDS = {
     }
    ],
    "evidence_level": "机制研究 + 综述",
-   "review_status": "待教练审核"
+   "review_status": "待教练审核",
+   "plan_drills": [
+    "连续栏架跳/弹跳跑，强调短触地（本课触地计入每课上限；组间间歇暂无可靠依据）"
+   ]
   },
   {
    "id": "SP-02",
@@ -113,8 +116,8 @@ var CM_CARDS = {
     }
    ],
    "prescriptions": {
-    "A": "技术练习：直腿跑、A/B 步、小步跑，强调着地点靠近重心下方；需教练现场确认",
-    "B": "以步频为重点的节奏跑、标志物间距跑，避免刻意迈大步"
+    "A": "技术练习：直腿跑、A/B 步、小步跑，强调着地点靠近重心下方；组次与强度：暂无可靠依据（专家经验，需教练现场确认）",
+    "B": "节拍器提步频：设在本人习惯步频的 +5% 到 +10%，跑速不变（Heiderscheit 2011，+5% 膝关节吸收能量约少 20%，+10% 约少 34%）；标志物间距跑，避免刻意迈大步。该研究是即时效果，练几周：暂无可靠依据"
    },
    "evidence": [
     {
@@ -126,7 +129,11 @@ var CM_CARDS = {
     }
    ],
    "evidence_level": "相关性研究 + 推论",
-   "review_status": "待教练审核"
+   "review_status": "待教练审核",
+   "plan_drills": [
+    "直腿跑、A/B 步、小步跑 — 着地点在身体下方（组次暂无可靠依据）",
+    "节拍器跑：习惯步频 +5%～+10%，跑速不变"
+   ]
   },
   {
    "id": "SP-03",
@@ -151,8 +158,8 @@ var CM_CARDS = {
     }
    ],
    "prescriptions": {
-    "A": "核心抗伸展/抗旋转训练，髋部力量训练",
-    "B": "后程技术保持训练"
+    "A": "核心抗伸展/抗旋转训练，髋部力量训练；组次：暂无可靠依据",
+    "B": "后程技术保持训练；组次：暂无可靠依据"
    },
    "evidence": [
     {
@@ -162,7 +169,10 @@ var CM_CARDS = {
     }
    ],
    "evidence_level": "专家经验",
-   "review_status": "待教练审核"
+   "review_status": "待教练审核",
+   "plan_drills": [
+    "核心抗伸展/抗旋转（组次暂无可靠依据）"
+   ]
   },
   {
    "id": "SP-04",
@@ -187,7 +197,7 @@ var CM_CARDS = {
     }
    ],
    "prescriptions": {
-    "A": "单侧力量与单腿快速伸缩复合训练",
+    "A": "单侧力量与单腿快速伸缩复合训练；单腿跳的触地次数计入每课上限（初级 80–100、中级 100–120、高级 120–140，NSCA 教材）；组次：暂无可靠依据",
     "B": "由队医/教练判断，暂停相关高强度训练"
    },
    "evidence": [
@@ -199,7 +209,10 @@ var CM_CARDS = {
    ],
    "evidence_level": "专家经验",
    "safety_flag": true,
-   "review_status": "待教练审核"
+   "review_status": "待教练审核",
+   "plan_drills": [
+    "单腿力量 + 单腿快速伸缩复合（组次暂无可靠依据）"
+   ]
   },
   {
    "id": "CL-01",
@@ -224,8 +237,8 @@ var CM_CARDS = {
     }
    ],
    "prescriptions": {
-    "A": "高翻拉、悬垂高拉等拉的衍生动作，强调直臂、以伸髋伸膝发力",
-    "B": "降低负荷做技术课，同时安排下肢力量训练"
+    "A": "高翻拉、悬垂高拉等拉的衍生动作，强调直臂、以伸髋伸膝发力（Suchomel 2015）；具体负荷（% 1RM）与组次：暂无可靠依据，待核对全文表格",
+    "B": "降低负荷做技术课，同时安排下肢力量训练；下肢力量按 NSCA 2-for-2 加重（连续两次课多做 ≥2 次则下次加 5–10%）"
    },
    "evidence": [
     {
@@ -237,7 +250,10 @@ var CM_CARDS = {
     }
    ],
    "evidence_level": "综述 + 专家经验",
-   "review_status": "待教练审核"
+   "review_status": "待教练审核",
+   "plan_drills": [
+    "高翻拉 / 悬垂高拉，强调直臂（负荷暂无可靠依据）"
+   ]
   },
   {
    "id": "CL-02",
@@ -262,8 +278,8 @@ var CM_CARDS = {
     }
    ],
    "prescriptions": {
-    "A": "跳耸肩、大腿中部拉，强调完整伸髋后再下蹲",
-    "B": "大腿中部拉、硬拉等髋伸力量训练"
+    "A": "跳耸肩、大腿中部拉，强调完整伸髋后再下蹲（Suchomel 2015）；具体负荷（% 1RM）与组次：暂无可靠依据，待核对全文表格",
+    "B": "大腿中部拉、硬拉等髋伸力量训练；按 NSCA 2-for-2 加重（下肢 +5–10%）"
    },
    "evidence": [
     {
@@ -282,7 +298,10 @@ var CM_CARDS = {
     }
    ],
    "evidence_level": "综述 + 实验研究",
-   "review_status": "待教练审核"
+   "review_status": "待教练审核",
+   "plan_drills": [
+    "跳耸肩 / 大腿中部拉，完整伸髋（负荷暂无可靠依据）"
+   ]
   },
   {
    "id": "CL-03",
@@ -307,8 +326,8 @@ var CM_CARDS = {
     }
    ],
    "prescriptions": {
-    "A": "悬垂位高翻、大腿中部拉，强调杠铃贴身",
-    "B": "离地慢速拉、暂停拉，控制起始姿势"
+    "A": "悬垂位高翻、大腿中部拉，强调杠铃贴身（Suchomel 2015）；具体负荷（% 1RM）与组次：暂无可靠依据，待核对全文表格",
+    "B": "离地慢速拉、暂停拉，控制起始姿势；组次：暂无可靠依据"
    },
    "evidence": [
     {
@@ -318,7 +337,10 @@ var CM_CARDS = {
     }
    ],
    "evidence_level": "专家经验",
-   "review_status": "待教练审核"
+   "review_status": "待教练审核",
+   "plan_drills": [
+    "悬垂位高翻 / 大腿中部拉，杠铃贴身（负荷暂无可靠依据）"
+   ]
   },
   {
    "id": "GN-01",
@@ -343,8 +365,8 @@ var CM_CARDS = {
     }
    ],
    "prescriptions": {
-    "A": "离心深蹲、跳下落地定型（逐步增加高度）",
-    "B": "落地技术练习：前脚掌着地、屈髋屈膝、膝对脚尖"
+    "A": "神经肌肉训练（落地缓冲 + 快速伸缩复合 + 力量）：每周 3 次、隔天练、每次 60–90 分钟、共 6 周，前 2 周练技术，再练基础，最后练专项（Hewett 1996/1999：落地峰值力降 22%，膝内外翻力矩降约 50%）；离心深蹲、跳下落地定型逐步增加高度",
+    "B": "落地技术练习：前脚掌着地、屈髋屈膝、膝对脚尖；同 A 的 6 周神经肌肉方案（Hewett 1996）。注意：膝内扣需正面拍摄"
    },
    "evidence": [
     {
@@ -355,7 +377,10 @@ var CM_CARDS = {
    ],
    "evidence_level": "专家经验",
    "safety_flag": true,
-   "review_status": "待教练审核"
+   "review_status": "待教练审核",
+   "plan_drills": [
+    "神经肌肉落地训练：落地缓冲 + 快速伸缩复合 + 力量，每周 3 次、隔天，共 6 周（Hewett 方案）"
+   ]
   },
   {
    "id": "GN-02",
@@ -381,7 +406,7 @@ var CM_CARDS = {
    ],
    "prescriptions": {
     "A": "保持，结合专项判断",
-    "B": "力量训练 + 反向跳技术练习"
+    "B": "力量训练 + 反向跳技术练习；跳跃次数计入每课触地上限（NSCA 教材）；组次：暂无可靠依据"
    },
    "evidence": [
     {
@@ -391,7 +416,10 @@ var CM_CARDS = {
     }
    ],
    "evidence_level": "专家经验",
-   "review_status": "待教练审核"
+   "review_status": "待教练审核",
+   "plan_drills": [
+    "反向跳技术练习（组次暂无可靠依据）"
+   ]
   }
  ]
 };
@@ -407,7 +435,8 @@ if (typeof module !== 'undefined') { module.exports_data = { CM_THRESHOLDS, CM_C
   function percentile(a, p) { const v = a.filter(isF).sort((x, y) => x - y); if (!v.length) return NaN; const k = (v.length - 1) * p / 100, f = Math.floor(k), c = Math.min(f + 1, v.length - 1); return v[f] + (v[c] - v[f]) * (k - f); }
   function mean(a) { const v = a.filter(isF); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : NaN; }
 
-  function fillNaN(x) {
+  // maxGap（帧数）可选：缺口超过 maxGap 帧时不补线，保持 NaN
+  function fillNaN(x, maxGap) {
     const y = Array.from(x), n = y.length, good = [];
     for (let i = 0; i < n; i++) if (isF(y[i])) good.push(i);
     if (good.length < 2) return y;
@@ -418,6 +447,7 @@ if (typeof module !== 'undefined') { module.exports_data = { CM_THRESHOLDS, CM_C
       if (i > good[good.length - 1]) { y[i] = x[good[good.length - 1]]; continue; }
       while (good[g + 1] < i) g++;
       const a = good[g], b = good[g + 1];
+      if (maxGap != null && b - a - 1 > maxGap) continue;
       y[i] = x[a] + (x[b] - x[a]) * (i - a) / (b - a);
     }
     return y;
@@ -485,6 +515,40 @@ if (typeof module !== 'undefined') { module.exports_data = { CM_THRESHOLDS, CM_C
     return merged.filter(s => s[1] - s[0] + 1 >= minLen);
   }
 
+  // 关键点长缺口：连续缺失超过 maxS 秒（默认 0.1 s）的帧。滤波仍会补线，但这些帧不参与触地/腾空识别
+  const GAP_MAX_S = 0.1;
+  const VIS_MIN = 0.5;
+  // 关键点“看得见”：坐标有效，且可见度不低于 0.5（没有可见度字段时只看坐标）
+  const seen = (f, j) => !!(f && f[j] && isF(f[j][0]) && isF(f[j][1]) && !(f[j][2] < VIS_MIN));
+  const seenSeries = (pose, js) => pose.map(f => js.some(j => seen(f, j)) ? 0 : NaN);
+  function longGaps(series, fs, maxS) {
+    const n = series.length, out = new Array(n).fill(false), lim = Math.max(1, Math.round((maxS || GAP_MAX_S) * fs));
+    let st = -1;
+    for (let i = 0; i <= n; i++) {
+      const miss = i < n && !isF(series[i]);
+      if (miss && st < 0) st = i;
+      else if (!miss && st >= 0) { if (i - st > lim) for (let k = st; k < i; k++) out[k] = true; st = -1; }
+    }
+    return out;
+  }
+  // 段 [a,b] 是否碰到缺口（含前后各一帧，边界不可信）
+  const touchesGap = (gap, a, b) => { for (let k = Math.max(0, a - 1); k <= Math.min(gap.length - 1, b + 1); k++) if (gap[k]) return true; return false; };
+  function gapRanges(gap) {
+    const r = []; let st = -1;
+    for (let i = 0; i <= gap.length; i++) { const g = i < gap.length && gap[i]; if (g && st < 0) st = i; else if (!g && st >= 0) { r.push([st, i - 1]); st = -1; } }
+    return r;
+  }
+  function gapNote(ranges, fs, what) {
+    if (!ranges.length) return null;
+    const t = ranges.map(([a, b]) => `${(a / fs).toFixed(2)}–${((b + 1) / fs).toFixed(2)} 秒`).join("、");
+    return `关键点丢失超过 ${GAP_MAX_S} 秒的片段：${t}。这些片段没有补线，不参与${what}识别。`;
+  }
+
+  // 帧率框默认值：用视频文件的真实帧率；测不出时按普通视频 30，并提示慢动作原片改成 240。
+  function defaultFps(fileFps, unknown) { return unknown || !isF(fileFps) || fileFps <= 0 ? 30 : Math.round(fileFps); }
+  // 文件不到 100 帧、却要按明显更高的帧率（如 240 慢动作）计算时，需要用户确认一次
+  function needsSlowmoConfirm(fileFps, entered) { return isF(fileFps) && fileFps > 0 && fileFps < 100 && entered >= fileFps * 1.5; }
+
   // ---------- 姿态索引 ----------
   const SIDES = {
     left: { shoulder: 11, elbow: 13, wrist: 15, hip: 23, knee: 25, ankle: 27, heel: 29, foot: 31 },
@@ -550,13 +614,14 @@ if (typeof module !== 'undefined') { module.exports_data = { CM_THRESHOLDS, CM_C
       const groundY = percentile(ty, 95);
       const legLen = median(pose.map(f => f ? Math.hypot(f[S.hip][0] - f[S.ankle][0], f[S.hip][1] - f[S.ankle][1]) : NaN));
       const nearY = groundY - c.ground_band_leg_ratio * legLen, slowV = c.stance_speed_ratio * base.runSpeed;
-      const mask = ty.map((y, i) => y > nearY && vx[i] < slowV);
-      debug[side] = { ty, vx, groundY, nearY, slowV };
+      const fgap = longGaps(seenSeries(pose, [S.foot]), fs);
+      const mask = ty.map((y, i) => !fgap[i] && y > nearY && vx[i] < slowV);
+      debug[side] = { ty, vx, groundY, nearY, slowV, gap: fgap };
       const minLen = Math.max(2, Math.round(c.min_contact_s * fs)), gap = Math.round(c.merge_gap_s * fs), pad = Math.round(0.03 * fs);
       for (const seg of segments(mask, minLen, gap)) {
-        if (seg[0] === 0 || seg[1] === n - 1) continue;
+        if (seg[0] === 0 || seg[1] === n - 1 || touchesGap(fgap, seg[0], seg[1])) continue;
         const [td, to] = refine(tx, ty, seg, c.refine_tol_x_leg_ratio * legLen, c.refine_tol_y_leg_ratio * legLen, pad);
-        if (to - td + 1 >= minLen && td > 0 && to < n - 1) contacts.push({ side, td, to });
+        if (to - td + 1 >= minLen && td > 0 && to < n - 1 && !touchesGap(fgap, td, to)) contacts.push({ side, td, to });
       }
     }
     contacts.sort((a, b) => a.td - b.td);
@@ -579,10 +644,11 @@ if (typeof module !== 'undefined') { module.exports_data = { CM_THRESHOLDS, CM_C
       if (!isF(legLen) || legLen <= 0) continue;
       const g = y.map((_, i) => { let m = -Infinity; for (let k = Math.max(0, i - win); k <= Math.min(n - 1, i + win); k++) if (isF(y[k]) && y[k] > m) m = y[k]; return m; });
       const band = 0.07 * legLen, vmax = 1.6 * legLen;               // 离局部地面 7% 腿长以内、竖直速度小于 1.6 腿长/秒
-      const mask = y.map((v, i) => isF(v) && v > g[i] - band && vy[i] < vmax);
+      const gap = longGaps(seenSeries(pose, [S.heel, S.foot, S.ankle]), fs);
+      const mask = y.map((v, i) => !gap[i] && isF(v) && v > g[i] - band && vy[i] < vmax);
       const minLen = Math.max(2, Math.round(0.05 * fs));
       for (const [td, to] of segments(mask, minLen, Math.round(0.02 * fs))) {
-        if (td === 0 || to === n - 1) continue;
+        if (td === 0 || to === n - 1 || touchesGap(gap, td, to)) continue;
         const dur = (to - td + 1) / fs;
         if (dur > 0.45) continue;                                      // 太长：站立、起跑器预备姿势，不算跑步触地
         contacts.push({ side, td, to });
@@ -719,6 +785,10 @@ if (typeof module !== 'undefined') { module.exports_data = { CM_THRESHOLDS, CM_C
     if (useV) r.notes.unshift("检测到镜头在移动或人斜向跑动，已改用“最低点静止”方法识别触地；步长和着地距离在跟拍镜头下不可靠，已隐藏。");
     if (useV) { for (const k of ["step_length_m", "speed_mps", "touchdown_distance_m", "hip_speed_mps"]) delete r.summary[k]; r.steps.forEach(s => { delete s.step_length_m; delete s.speed_mps; delete s.touchdown_distance_m; }); }
     r.debug = det.debug; r.legSwaps = fixed.swaps; r.pose = fixed.pose;
+    const anyGap = longGaps(fixed.pose.map(f => (seen(f, SIDES.left.foot) && seen(f, SIDES.right.foot)) ? 0 : NaN), fs);
+    r.gaps = gapRanges(anyGap);
+    const gn = gapNote(r.gaps, fs, "触地");
+    if (gn) r.notes.unshift(gn);
     r.tilt = isF(tilt) ? r1(tilt) : null;
     if (isF(tilt) && Math.abs(tilt) > 0.5) r.notes.push(`画面倾斜约 ${Math.abs(r1(tilt))}°（手机没放平），已按地面线自动校正。`);
     if (!isF(tilt)) r.notes.push(perspective ? "运动员离镜头的距离在变，没法判断手机是否放平：手机倾斜会让躯干角偏差同样的度数。" : "着地点的水平跨度不够（跟拍或只拍到一两步），没法检查手机是否放平：手机倾斜会让躯干角偏差同样的度数。");
@@ -758,19 +828,20 @@ if (typeof module !== 'undefined') { module.exports_data = { CM_THRESHOLDS, CM_C
     }
     // 最低的脚（图像 y 最大）
     const footIdx = [27, 28, 29, 30, 31, 32];
-    const lowRaw = P.map(f => f ? Math.max(...footIdx.map(j => f[j][1]).filter(isF)) : NaN);
+    const lowRaw = P.map(f => { if (!f) return NaN; const v = footIdx.map(j => f[j][1]).filter(isF); return v.length ? Math.max(...v) : NaN; });
+    const gap = longGaps(seenSeries(P, footIdx), fs);
     const low = lowpass(lowRaw, fs, c.foot_filter_hz);
     const bodyH = median(P.map(f => f ? Math.max(...footIdx.map(j => f[j][1]).filter(isF)) - f[0][1] : NaN));
     const ground = percentile(low, c.ground_percentile);
     const band = c.air_band_body_ratio * bodyH;
-    const air = low.map(y => isF(y) && y < ground - band);
+    const air = low.map((y, i) => !gap[i] && isF(y) && y < ground - band);
     const minAir = Math.max(2, Math.round(c.min_flight_s * fs));
     const jumps = [];
     const fine = c.touch_band_body_ratio * bodyH;                      // 精修：脚离开地面几像素即算离地
     for (let [s0, s1] of segments(air, minAir, Math.round(0.01 * fs))) {
-      while (s0 > 0 && isF(low[s0 - 1]) && low[s0 - 1] < ground - fine) s0--;
-      while (s1 < n - 1 && isF(low[s1 + 1]) && low[s1 + 1] < ground - fine) s1++;
-      if (s0 === 0 || s1 === n - 1) continue;                        // 起跳或落地被截断
+      while (s0 > 0 && !gap[s0 - 1] && isF(low[s0 - 1]) && low[s0 - 1] < ground - fine) s0--;
+      while (s1 < n - 1 && !gap[s1 + 1] && isF(low[s1 + 1]) && low[s1 + 1] < ground - fine) s1++;
+      if (s0 === 0 || s1 === n - 1 || touchesGap(gap, s0, s1)) continue;   // 起跳或落地被截断，或碰到关键点缺口
       // 腾空时间：空中只受重力，脚的轨迹是抛物线。拟合明显离地的点（未滤波），求与地面的两个交点。
       // 比“离地阈值线”准：不受阈值高度和帧率影响（30 fps 时阈值法最多偏低约 4 cm）；拟合不可靠时退回阈值法
       let t = (s1 - s0 + 1) / fs, fitted = false;
@@ -791,10 +862,11 @@ if (typeof module !== 'undefined') { module.exports_data = { CM_THRESHOLDS, CM_C
     if (best) Object.assign(summary, { jump_height_cm: best.height_cm, flight_time_s: best.flight_s, jump_fitted: best.fitted, knee_min_pre_deg: best.knee_min_pre_deg,
       knee_takeoff_deg: best.knee_takeoff_deg, landing_knee_min_deg: best.knee_landing_min_deg, arm_peak_deg: best.arm_peak_deg });
     Object.assign(summary, { n_jumps: jumps.length, knee_min_deg: fmin(knee), hip_min_deg: fmin(hip), elbow_min_deg: fmin(elbow), trunk_lean_max_deg: fmax(trunk), side_analyzed: side === "left" ? "左" : "右" });
-    const notes = [];
+    const notes = [], gaps = gapRanges(gap), gn = gapNote(gaps, fs, "腾空");
+    if (gn) notes.push(gn);
     if (!jumps.length) notes.push("没有检测到腾空。如果动作里有起跳，请确认机位固定、双脚在画面内。");
     if (jumps.length) notes.push("跳跃高度按腾空时间计算（g·t²/8），要求起跳和落地时身体姿势相近；落地时屈膝更多会让结果偏高。");
-    return { action: "general", fps: fs, summary, notes, jumps, legSwaps: fixed.swaps, pose: P,
+    return { action: "general", fps: fs, summary, notes, jumps, gaps, legSwaps: fixed.swaps, pose: P,
       series: { knee, hip, elbow, shoulder, trunk, air } };
   }
 
@@ -998,7 +1070,7 @@ if (typeof module !== 'undefined') { module.exports_data = { CM_THRESHOLDS, CM_C
   function r1(v) { return Math.round(v * 10) / 10; } function r2(v) { return Math.round(v * 100) / 100; }
   function r3(v) { return Math.round(v * 1000) / 1000; } function r4(v) { return Math.round(v * 10000) / 10000; }
 
-  const API = { median, percentile, lowpass, derivative, angle, segments, fillNaN, SIDES, SKELETON,
+  const API = { median, percentile, lowpass, derivative, angle, segments, fillNaN, longGaps, defaultFps, needsSlowmoConfirm, SIDES, SKELETON,
     analyzeSprint, analyzeGeneral, cadenceFromLegSwing, detectContactsVertical, sprintFromContacts, sprintBase, unswapLegs, analyzeClean, PlateTracker, matchCards, uncertainty, parabolaRoots, estimateTilt, rotatePose, depthDrift, sideViewRatio, LABELS, fmt, PLATE_DIAMETER_M: 0.45 };
   if (typeof module !== "undefined" && module.exports) module.exports = API; else root.CM = API;
 })(typeof self !== "undefined" ? self : this);

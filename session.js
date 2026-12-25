@@ -28,14 +28,16 @@
     [/速度耐力|节奏跑|乳酸阈|最大摄氧量|长距离|有氧|重复冲刺|恢复/, "energy"],
     [/核心|北欧挺|预防|稳定|心理/, "support"],
   ];
-  const baseOf = t => String(t || "").replace(/^(重点|预防)：/, "").replace(/（.*?）/g, "").trim();
+  const baseOf = t => String(t || "").replace(/^(重点|预防|纠正)：/, "").replace(/（.*?）/g, "").trim();
   function kindOf(t) {
     if (/^预防：/.test(t)) return "support";
+    if (/^纠正：/.test(t)) return "neural";
     const b = baseOf(t);
     for (const [re, k] of KIND) if (re.test(b)) return k;
     return "skill";
   }
   const isHigh = t => C.HIGH.test(t) && !/^预防：/.test(t);
+  const NOTE_BLOCK = /^(过渡周|减量期|保持原量)$/;
 
   // 器材：缺了就给代替方案（刺激和原计划不同，要说清楚）
   const EQUIP = [
@@ -119,17 +121,23 @@
     S.title = W.phaseName ? `${isF(W.index) ? `第 ${W.index + 1} 周　` : ""}${W.phaseName}${W.deload ? "　调整周" : ""}` : "";
     if (!day || !day.blocks || day.blocks.every(b => /^休息/.test(b.t))) { S.rest = true; return finish(S, o); }
     const d = o.R ? C.adjustDay(day, o.R) : day;
-    const scale = (W.deload ? 0.6 : 1) * (W.ramp || 1);
+    const vol = isF(W.volume) && W.volume !== 1 ? W.volume : (W.deload ? (C.DELOAD_FACTOR || 0.6) : 1);
+    const scale = vol * (W.ramp || 1);
     const cur = new Set(((o.F && o.F.current) || []).map(x => C.INJURY_RULES[x.part] && C.INJURY_RULES[x.part].name));
     let first = true, extra = null;
     const main = [];
-    S.planned = Math.round(day.blocks.filter(b => b.t !== "过渡周" && kindOf(b.t) !== "warm").reduce((s, b) => s + C.blockLoad(b), 0) * scale);
+    // 计划负荷按备课实际排出的分钟算（先四舍五入到 5 分钟），避免减量后 22.5→25 把负荷抬过计划
+    S.planned = Math.round(day.blocks.filter(b => !NOTE_BLOCK.test(b.t) && !/^休息/.test(b.t) && kindOf(b.t) !== "warm").reduce((s, b) => {
+      const addon = /^(重点|预防|纠正)：/.test(b.t);
+      const L = addon ? [4, 15] : (C.LOAD[baseOf(b.t)] || [5, 45]);
+      return s + L[0] * r5(L[1] * scale);
+    }, 0));
     for (const b of d.blocks) {
-      if (b.t === "过渡周") { S.notes.push(...b.items); continue; }
+      if (NOTE_BLOCK.test(b.t)) { S.notes.push(...b.items); continue; }
       if (/^休息/.test(b.t)) continue;
       const kind = kindOf(b.t);
       if (kind === "warm") { extra = b.items.join("；"); continue; }
-      const addon = /^(重点|预防)：/.test(b.t);
+      const addon = /^(重点|预防|纠正)：/.test(b.t);
       const L = addon ? [4, 15] : (C.LOAD[baseOf(b.t)] || [5, 45]);
       let min = r5(L[1] * scale), rpe = L[0];
       if (/降强度/.test(b.t)) { min = r5(min * 0.7); rpe = Math.round(rpe * 0.75); }
@@ -234,7 +242,7 @@
   // 加一项：放到符合课内顺序的位置（教练之后还能再调）
   function add(S, blk, o) {
     const kind = kindOf(blk.t);
-    const addon = /^(重点|预防)：/.test(blk.t);
+    const addon = /^(重点|预防|纠正)：/.test(blk.t);
     const L = addon ? [4, 15] : (C.LOAD[baseOf(blk.t)] || [5, 45]);
     const b = { kind: kind === "warm" ? "support" : kind, t: blk.t, items: (blk.items || []).slice(), min: r5(L[1]), plan: r5(L[1]), rpe: L[0], pri: 1, hi: isHigh(blk.t), notes: [], added: true };
     const rank = PARTS[b.kind].rank;
@@ -250,7 +258,7 @@
     const w = PL.weeks[wi]; if (!w) return [];
     const seen = new Map();
     PL.weeks.filter(x => x.phase === w.phase).forEach(x => x.days.forEach(d => d.blocks.forEach(b => {
-      if (/^(休息|过渡周|测试日)/.test(b.t) || seen.has(b.t)) return;
+      if (/^(休息|过渡周|减量期|保持原量|测试日)/.test(b.t) || seen.has(b.t)) return;
       seen.set(b.t, { t: b.t, items: b.items.slice() });
     })));
     extras.forEach(b => { if (!seen.has(b.t)) seen.set(b.t, b); });
