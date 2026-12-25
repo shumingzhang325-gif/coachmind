@@ -71,17 +71,20 @@
   // 实时动作捕捉的状态（放在前面：show() 离开页面时要用它关摄像头）
   const LV = { drill: "squat", facing: "environment", voice: true, stream: null, running: false, session: null, smoother: null, raf: 0, vfc: 0,
     t0: 0, n: 0, fpsT: 0, fpsN: 0, fps: 0, lastSpoken: "", lastSpokenT: 0, lastReps: 0, viewing: null };
+  const LF = { exId: "", view: "", facing: "environment", voice: true, stream: null, running: false, session: null, raf: 0, vfc: 0,
+    t0: 0, lastLm: null, lastKey: null, athleteId: null, fromFit: false, feel: "", result: null, compare: null, relay: null };
   let viewStack = ["home"];
   const VIEW_META = {
     home: { title: "", step: 0 }, sport: { title: "项目技术库", step: 0 }, new: { title: "选择视频", step: 1 }, calib: { title: "片段与标定", step: 2 },
     process: { title: "分析", step: 3 }, result: { title: "分析结果", step: 0 }, athlete: { title: "运动员", step: 0 },
     live: { title: "实时动作捕捉", step: 0 }, kb: { title: "知识库", step: 0 }, side: { title: "场边模式", step: 0 },
-    fit: { title: "健身增肌", step: 0 },
+    fit: { title: "健身增肌", step: 0 }, lift: { title: "实时动作检测", step: 0 },
   };
   function show(v, push = true) {
     if (v !== "live" && LV.running) stopLive(false);   // 离开实时页面：关摄像头
+    if (v !== "lift" && typeof stopLift === "function" && LF.running) stopLift(false);
     if (v !== "side" && typeof stopSide === "function") stopSide();   // 离开场边模式：停计时、释放屏幕常亮
-    if (v !== "fit" && typeof stopFitRest === "function") stopFitRest();
+    if (v !== "fit" && v !== "lift" && typeof stopFitRest === "function") stopFitRest();
     document.querySelectorAll("section.view").forEach(s => s.classList.toggle("on", s.id === "v-" + v));
     if (push && viewStack[viewStack.length - 1] !== v) viewStack.push(v);
     const m = VIEW_META[v];
@@ -2310,7 +2313,7 @@
   document.addEventListener("visibilitychange", () => { if (document.hidden && LV.running) stopLive(true); });
 
   // ---------------- 健身增肌闭环 ----------------
-  const FIT = { id: null, pane: "profile", busy: false, draft: {}, restLeft: 0, restTotal: 0, restTick: 0, win: "" };
+  const FIT = { id: null, pane: "profile", busy: false, draft: {}, restLeft: 0, restTotal: 0, restTick: 0, win: "", restCue: "", compareNote: "", relay: null, relayEx: "" };
   function stopFitRest() { if (FIT.restTick) { clearInterval(FIT.restTick); FIT.restTick = 0; } FIT.restLeft = 0; }
   function startFitRest(sec) {
     stopFitRest();
@@ -2665,6 +2668,7 @@
         ${(d.main || []).map(m => `<div class="fit-move"><b>${esc(m.name)}</b><div class="cue">${esc(m.muscles)}</div><div class="sch">${esc(m.scheme)}</div><div class="cue">${esc(m.cue)}</div>
           ${m.reason ? `<div class="cue">${esc(m.reason)}</div>` : ""}
           ${m.alts && m.alts.length ? `<div class="fit-swap"><select data-date="${d.date}" data-from="${m.from}">${m.alts.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join("")}</select><button class="btn sm" data-swap="${d.date}" data-from="${m.from}">替换</button></div>` : ""}
+          <button type="button" class="btn fit-detect" data-detect="${m.id}">实时动作检测</button>
         </div>`).join("")}
       </article>`).join("") +
       `<button class="btn go" id="fitGoExec" style="width:100%;margin-top:8px">进入今日执行打卡</button>
@@ -2677,6 +2681,7 @@
     });
     $("fitGoExec").onclick = () => { FIT.pane = "exec"; renderFit(); };
     $("fitVid").onclick = () => startNew("general", { sportId: "hypertrophy", techId: "squat", athleteId: a.id });
+    box.querySelectorAll("[data-detect]").forEach(b => b.onclick = () => openLift(b.dataset.detect, { athleteId: a.id, fromFit: true }));
   }
   function foodStore() { return window.FOOD ? FOOD.loadStore(FIT.id) : null; }
   function saveFoodStore(st) { if (window.FOOD) FOOD.saveStore(FIT.id, st); }
@@ -2838,7 +2843,11 @@
     if (!W.ok) { box.innerHTML = `${head}<div class="msg"><b>还不能执行</b><br>${W.errors.map(esc).join("<br>")}</div>`; return; }
     const today = todayStr();
     const day = W.days.find(d => d.date === today) || W.days.find(d => !d.rest) || W.days[0];
+    const restCue = FIT.restCue ? `<p class="fit-note">${esc(FIT.restCue)}</p>` : "";
+    const restCmp = FIT.compareNote ? `<p class="fit-note">${esc(FIT.compareNote)}</p>` : "";
+    const restRelay = FIT.relay && FIT.relay.need ? `<div class="lift-card lift-relay" id="fitRelay"><p>${esc(FIT.relay.text)}</p><button class="btn go" type="button" id="fitRelayGo" style="width:100%;margin-top:8px">切到复查机位</button></div>` : "";
     const restHtml = `<div class="fit-rest" id="fitRest" ${FIT.restLeft > 0 ? "" : "hidden"}><div>组间休息</div><div class="n" id="fitRestN">${FIT.restLeft || 0}</div>
+      ${restCue}${restCmp}${restRelay}
       <div class="adj"><button type="button" id="fitRestM">−15 秒</button><button type="button" id="fitRestP">＋15 秒</button><button type="button" id="fitRestSkip">跳过</button></div></div>`;
     if (!day || day.rest) {
       box.innerHTML = `${head}${restHtml}<p class="fit-note">今天是休息日。可以做轻松散步或拉伸。</p>`;
@@ -2858,6 +2867,7 @@
               <button type="button" class="fit-voice" data-voice="${m.id}">语音速记</button>
               <input class="fit-quick" data-quick="${m.id}" placeholder="也可直接打字：80公斤 8次 下背不适" value="${esc(d.note || "")}">
             </div>
+            <button type="button" class="btn fit-detect" data-detect="${m.id}" style="width:100%;margin-top:8px">实时动作检测</button>
             <button type="button" class="btn" data-vid="${m.id}" style="width:100%;margin-top:8px">拍这一组视频自动计数</button>
           </article>`;
         }).join("");
@@ -2868,6 +2878,8 @@
       if ($("fitRestSkip")) $("fitRestSkip").onclick = () => { stopFitRest(); if ($("fitRest")) $("fitRest").hidden = true; };
     };
     bindRest();
+    if ($("fitRelayGo") && FIT.relay) $("fitRelayGo").onclick = () => openLift(FIT.relayEx || "", { athleteId: a.id, fromFit: true, view: FIT.relay.nextView });
+    box.querySelectorAll("[data-detect]").forEach(b => b.onclick = () => openLift(b.dataset.detect, { athleteId: a.id, fromFit: true }));
     box.querySelectorAll("[data-kg]").forEach(b => b.onclick = () => {
       const d = draftOf(b.dataset.kg, p); d.kg = Math.max(0, Math.round((d.kg + Number(b.dataset.d)) * 2) / 2);
       const el = $("fitKg-" + b.dataset.kg); if (el) el.textContent = `${d.kg} kg × ${d.reps || "–"}`;
@@ -3149,6 +3161,263 @@
       else toast(`离线包还差 ${res.filter(x => !x).length} 个文件，下次打开时会继续下载`, 3000);
     } catch (e) { /* 存储空间不足等：只影响离线分析，下次再试 */ }
   }
+  // ---------------- 举铁实时检测（v2.9） ----------------
+  const LIFT_BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28]];
+  function liftSpeak(text) {
+    if (!LF.voice || !text || !("speechSynthesis" in window)) return;
+    try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = "zh-CN"; u.rate = 1.05; speechSynthesis.speak(u); } catch (e) { /* 忽略 */ }
+  }
+  function liftPhaseText(phase) {
+    return { wait: "等待入框", hold: "准备姿态，保持稳定", capture: "捕捉中", settle: "本组结算" }[phase] || phase;
+  }
+  function drawLift(cv, lm) {
+    const g = cv.getContext("2d");
+    g.clearRect(0, 0, cv.width, cv.height);
+    if (!lm) return;
+    const lw = Math.max(3, cv.width / 240);
+    g.lineCap = "round"; g.lineWidth = lw; g.strokeStyle = "rgba(242,237,228,0.9)";
+    LIFT_BONES.forEach(([a, b]) => {
+      const p = lm[a], q = lm[b];
+      if (!p || !q || (p[2] != null && p[2] < 0.45) || (q[2] != null && q[2] < 0.45)) return;
+      g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.stroke();
+    });
+    g.fillStyle = "#C9A45C";
+    [11, 12, 13, 14, 23, 24, 25, 26].forEach(i => { const p = lm[i]; if (p) { g.beginPath(); g.arc(p[0], p[1], lw * 1.3, 0, Math.PI * 2); g.fill(); } });
+  }
+  function renderLiftSetup() {
+    const cfg = window.LIFT && LIFT.configOf(LF.exId);
+    if (!cfg) { $("liftLead").textContent = "这个动作还没有检测配置。"; return; }
+    $("liftTitle").textContent = cfg.name;
+    $("liftLead").textContent = `${cfg.patternName}　主推荐${LIFT.viewName(cfg.primaryView)}，复查${LIFT.viewName(cfg.secondaryView)}。监测：${cfg.metrics.join("、")}。`;
+    $("liftSetup").textContent = `当前机位：${LIFT.viewName(LF.view || cfg.primaryView)}。点一次开始后走到器械位置，入框并保持准备姿态约 1.5 秒会自动开始；停顿约 4 秒或离开画面后自动结算。每组最多语音纠正 1–2 句。`;
+  }
+  async function openLift(exId, opts = {}) {
+    if (!window.LIFT) { toast("检测模块未加载"); return; }
+    const cfg = LIFT.configOf(exId);
+    if (!cfg) { toast("这个动作暂不能检测"); return; }
+    LF.exId = exId; LF.view = opts.view || cfg.primaryView; LF.athleteId = opts.athleteId || FIT.id || null;
+    LF.fromFit = !!opts.fromFit; LF.feel = ""; LF.result = null; LF.compare = null; LF.relay = null;
+    $("liftAfter").innerHTML = "";
+    $("liftIdle").hidden = false; $("liftIdle").textContent = "点“开始检测”打开摄像头并解锁语音";
+    $("liftHud").hidden = true; $("liftPhase").hidden = true;
+    $("liftStart").textContent = "开始检测";
+    renderLiftSetup();
+    show("lift");
+  }
+  async function startLift() {
+    if (LF.running) return stopLift(true);
+    if (!window.LIFT) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast("这个浏览器不能使用摄像头，请用 Safari 打开，或上传测试视频"); return; }
+    if (LF.voice && "speechSynthesis" in window) { try { speechSynthesis.speak(new SpeechSynthesisUtterance("")); } catch (e) { /* 忽略 */ } }
+    const idle = $("liftIdle"); idle.hidden = false; $("liftStart").disabled = true;
+    let lm;
+    try { lm = await getLandmarker(t => { idle.textContent = t + "…"; }); }
+    catch (e) { idle.textContent = "识别程序没有准备好：" + errText(e); $("liftStart").disabled = false; return; }
+    idle.textContent = "正在打开摄像头…";
+    try {
+      LF.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: LF.facing, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } } });
+    } catch (e) {
+      idle.textContent = e && e.name === "NotAllowedError" ? "没有摄像头权限：请在设置里允许相机，或改用上传测试视频。" : "打不开摄像头：" + errText(e);
+      $("liftStart").disabled = false; return;
+    }
+    const cam = $("liftCam");
+    cam.srcObject = LF.stream; cam.muted = true; cam.playsInline = true;
+    try { await cam.play(); } catch (e) { /* 部分浏览器会拒绝 play，画面仍可能出来 */ }
+    idle.hidden = true; $("liftHud").hidden = false; $("liftPhase").hidden = false;
+    $("liftStart").disabled = false; $("liftStart").textContent = "结束";
+    LF.session = LIFT.Session(LF.exId, { view: LF.view });
+    LF.running = true; LF.t0 = performance.now();
+    const step = () => {
+      if (!LF.running) return;
+      liftFrame(lm, cam);
+      if (cam.requestVideoFrameCallback) LF.vfc = cam.requestVideoFrameCallback(step); else LF.raf = requestAnimationFrame(step);
+    };
+    step();
+  }
+  function liftFrame(lm, cam) {
+    const W = cam.videoWidth, H = cam.videoHeight;
+    if (!W || !H || cam.readyState < 2) return;
+    const cv = $("liftCanvas"); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+    const now = performance.now(), t = (now - LF.t0) / 1000;
+    const ts = Math.max(lmClock + 1, Math.round(now)); lmClock = ts;
+    let frame = null;
+    try {
+      const r = lm.detectForVideo(cam, ts);
+      const inView = p => p.x > -0.02 && p.x < 1.02 && p.y > -0.02 && p.y < 1.02;
+      const cands = (r.landmarks || []).map(l => l.map(p => [p.x * W, p.y * H, inView(p) ? (p.visibility == null ? 1 : p.visibility) : 0]));
+      const hgt = f => { const ys = f.map(p => p[1]); return Math.max(...ys) - Math.min(...ys); };
+      if (cands.length) frame = cands.reduce((b, f) => (hgt(f) > hgt(b) ? f : b));
+    } catch (e) { return; }
+    LF.lastLm = frame;
+    const st = LF.session.push(frame, t);
+    drawLift(cv, frame);
+    $("liftReps").textContent = String(st.reps || 0);
+    $("liftPhase").textContent = liftPhaseText(st.phase);
+    $("liftMetric").textContent = st.stopHint ? "建议止步" : (st.faults && st.faults.length ? st.faults[st.faults.length - 1].cue : "");
+    (st.speak || []).forEach(liftSpeak);
+    if (st.phase === "settle") finishLift(st);
+  }
+  function finishLift(st) {
+    const result = LF.session ? LF.session.result() : st;
+    LF.result = result;
+    stopLift(false);
+    const cfg = LIFT.configOf(LF.exId);
+    const date = todayStr();
+    const prev = LIFT.setsOf(LF.athleteId, LF.exId, date);
+    const rec = {
+      date, exId: LF.exId, name: cfg && cfg.name, view: LF.view, reps: result.reps,
+      stability: result.stability, symmetry: result.symmetry, rom: result.rom,
+      stopAt: result.stopAt, faults: (result.faults || []).map(f => f.key),
+    };
+    LIFT.rememberSet(LF.athleteId, rec);
+    const sets = LIFT.setsOf(LF.athleteId, LF.exId, date);
+    LF.compare = sets.length >= 2 ? LIFT.compareSets(sets[sets.length - 2], sets[sets.length - 1]) : null;
+    LF.relay = LIFT.relayOf({ cfg, view: LF.view, result, feel: LF.feel });
+    renderLiftAfter(result, cfg);
+  }
+  function renderLiftAfter(result, cfg) {
+    const cmp = LF.compare && LF.compare.ok ? LF.compare.notes.map(esc).join("<br>") : (result.reps ? "这是今天该动作的第 1 组。组间可按下面的 30 秒微调做准备。" : "这一组没有数到有效次数。");
+    const relay = LF.relay && LF.relay.need ? `<div class="lift-card lift-relay" id="liftRelay"><h3>接力排查</h3><p>${esc(LF.relay.text)}</p><button class="btn go" type="button" id="liftRelayGo" style="width:100%;margin-top:8px">切到复查机位</button></div>` : "";
+    $("liftAfter").innerHTML = `
+      <div class="lift-card"><h3>本组结算</h3>
+        <p>完成 ${result.reps || 0} 次　稳定度 ${result.stability ?? "–"}　对称性 ${result.symmetry ?? "–"}　行程 ${result.rom ?? "–"}</p>
+        ${result.stopAt ? `<p>建议止步次数：第 ${result.stopAt} 次。核心开始代偿，这次做完就收。</p>` : ""}
+        <p>${cmp}</p>
+        <p>${esc(cfg && cfg.restCue || "")}</p>
+        <div class="lift-feel">${[["green", "发力很准"], ["yellow", "发力不对"], ["red", "没泵感或不适"]].map(([k, n]) => `<button type="button" data-lf="${k}" aria-pressed="${LF.feel === k}">${n}</button>`).join("")}</div>
+      </div>
+      ${relay}
+      <div class="lift-card"><h3>动作体检卡</h3>
+        <canvas class="lift-preview" id="liftCard" width="720" height="1280"></canvas>
+        <button class="btn go" type="button" id="liftExport" style="width:100%;margin-top:8px">下载保存体检卡</button>
+      </div>
+      ${LF.fromFit ? `<button class="btn" type="button" id="liftBackFit" style="width:100%;margin-top:8px">回到课表执行</button>` : ""}`;
+    paintLiftCard();
+    $("liftAfter").querySelectorAll("[data-lf]").forEach(b => b.onclick = () => {
+      LF.feel = b.dataset.lf;
+      LF.relay = LIFT.relayOf({ cfg, view: LF.view, result: LF.result, feel: LF.feel });
+      FIT.relay = LF.relay; FIT.relayEx = LF.exId;
+      renderLiftAfter(LF.result, cfg);
+    });
+    if ($("liftRelayGo")) $("liftRelayGo").onclick = () => openLift(LF.exId, { athleteId: LF.athleteId, fromFit: LF.fromFit, view: LF.relay.nextView });
+    if ($("liftExport")) $("liftExport").onclick = exportLiftCard;
+    if ($("liftBackFit")) $("liftBackFit").onclick = () => {
+      FIT.restCue = cfg && cfg.restCue || "";
+      FIT.compareNote = LF.compare && LF.compare.notes ? LF.compare.notes.join("；") : "";
+      FIT.relay = LF.relay; FIT.relayEx = LF.exId;
+      FIT.pane = "exec"; openFit(LF.athleteId);
+    };
+  }
+  function paintLiftCard() {
+    const cv = $("liftCard"); if (!cv || !window.LIFT) return;
+    const cfg = LIFT.configOf(LF.exId) || {};
+    const spec = LIFT.cardSpec({
+      cfg, exId: LF.exId, name: cfg.name, date: todayStr(),
+      primaryView: cfg.primaryView, secondaryView: cfg.secondaryView,
+      primaryNote: LF.result ? `完成 ${LF.result.reps} 次，稳定度 ${LF.result.stability}，对称性 ${LF.result.symmetry}` : "",
+      secondaryNote: LF.relay && LF.relay.need ? LF.relay.text : "本组未触发复查",
+      compare: LF.compare, nextCue: cfg.restCue, stopAt: LF.result && LF.result.stopAt, relay: LF.relay,
+    });
+    const g = cv.getContext("2d");
+    g.fillStyle = "#0A0A0B"; g.fillRect(0, 0, cv.width, cv.height);
+    const wrap = (text, x, y, maxW, lh) => {
+      const s = String(text || "");
+      let line = "", yy = y;
+      for (const ch of s) {
+        const next = line + ch;
+        if (g.measureText(next).width > maxW && line) { g.fillText(line, x, yy); line = ch; yy += lh; }
+        else line = next;
+      }
+      if (line) { g.fillText(line, x, yy); yy += lh; }
+      return yy;
+    };
+    g.fillStyle = "#C9A45C"; g.font = "28px serif"; g.fillText("知练 · 动作体检卡", 40, 70);
+    g.fillStyle = "#EEE7D8"; g.font = "42px serif"; g.fillText(spec.name || "", 40, 130);
+    g.font = "22px sans-serif"; g.fillStyle = "#8E887C"; g.fillText(spec.date, 40, 168);
+    g.fillStyle = "#EEE7D8"; g.font = "24px sans-serif";
+    const lines = [
+      `主视角 ${spec.primaryView}　${spec.primaryNote}`,
+      `复查视角 ${spec.secondaryView}　${spec.secondaryNote}`,
+      spec.stopAt ? `建议止步次数：第 ${spec.stopAt} 次` : "本组未见连续代偿喊停",
+      ...(spec.compare && spec.compare.notes ? spec.compare.notes : ["尚无组间对比"]),
+      "下组修正：" + (spec.nextCue || ""),
+      "2D 实时检测只作训练参考，需教练审核。",
+    ];
+    let y = 220;
+    lines.forEach(t => { y = wrap(t, 40, y, 640, 36) + 10; });
+    if (LF.lastLm) {
+      const box = { x: 40, y: Math.min(y + 16, 900), w: 640, h: 320 };
+      g.fillStyle = "#131313"; g.fillRect(box.x, box.y, box.w, box.h);
+      const lm = LF.lastLm;
+      const xs = lm.filter(Boolean).map(p => p[0]), ys = lm.filter(Boolean).map(p => p[1]);
+      if (xs.length) {
+        const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+        const sc = Math.min(box.w / Math.max(1, maxX - minX), box.h / Math.max(1, maxY - minY)) * 0.8;
+        const ox = box.x + box.w / 2 - (minX + maxX) / 2 * sc, oy = box.y + box.h / 2 - (minY + maxY) / 2 * sc;
+        g.strokeStyle = "#C9A45C"; g.lineWidth = 3;
+        LIFT_BONES.forEach(([a, b]) => {
+          if (!lm[a] || !lm[b]) return;
+          g.beginPath(); g.moveTo(lm[a][0] * sc + ox, lm[a][1] * sc + oy); g.lineTo(lm[b][0] * sc + ox, lm[b][1] * sc + oy); g.stroke();
+        });
+      }
+    }
+  }
+  function exportLiftCard() {
+    paintLiftCard();
+    const cv = $("liftCard"); if (!cv) return;
+    try {
+      const a = document.createElement("a");
+      a.download = `coachmind-${LF.exId || "lift"}-${todayStr()}.png`;
+      a.href = cv.toDataURL("image/png");
+      a.click();
+      toast("体检卡已开始下载");
+    } catch (e) { toast("这台设备暂不能直接下载，请长按预览图保存"); }
+  }
+  function stopLift(showSum) {
+    const was = LF.running;
+    LF.running = false;
+    const cam = $("liftCam");
+    if (LF.vfc && cam && cam.cancelVideoFrameCallback) cam.cancelVideoFrameCallback(LF.vfc);
+    cancelAnimationFrame(LF.raf);
+    if (LF.stream) { LF.stream.getTracks().forEach(tr => tr.stop()); LF.stream = null; }
+    if (cam) cam.srcObject = null;
+    if ($("liftStart")) { $("liftStart").textContent = "开始检测"; $("liftStart").disabled = false; }
+    if ($("liftHud")) $("liftHud").hidden = true;
+    if ($("liftPhase")) $("liftPhase").hidden = true;
+    if ($("liftIdle")) { $("liftIdle").hidden = false; $("liftIdle").textContent = "点“开始检测”打开摄像头并解锁语音"; }
+    const cv = $("liftCanvas"); if (cv) cv.getContext("2d").clearRect(0, 0, cv.width, cv.height);
+    if ("speechSynthesis" in window) { try { speechSynthesis.cancel(); } catch (e) { /* 忽略 */ } }
+    if (showSum && was && LF.session && LF.session.phase() !== "settle") finishLift(LF.session.forceSettle());
+  }
+  async function runLiftVideo(file) {
+    if (!file || !window.LIFT) return;
+    if (LF.voice && "speechSynthesis" in window) { try { speechSynthesis.speak(new SpeechSynthesisUtterance("")); } catch (e) { /* 忽略 */ } }
+    toast("正在用测试视频做检测…", 2400);
+    try {
+      const pose = await sampleScanVideo(file);
+      LF.session = LIFT.Session(LF.exId, { view: LF.view });
+      let last = null;
+      pose.forEach((lm, i) => { last = LF.session.push(lm, i / 8); LF.lastLm = lm; });
+      if (last && last.phase !== "settle") last = LF.session.forceSettle();
+      finishLift(last || LF.session.result());
+    } catch (e) { toast("测试视频检测失败：" + (e && e.message ? e.message : "请重试")); }
+  }
+  window.__cmLift = {
+    open: openLift,
+    previewAfter(result) {
+      const cfg = window.LIFT && LIFT.configOf(LF.exId);
+      LF.result = result || { reps: 8, stability: 84, symmetry: 88, rom: 42, stopAt: 6, faults: [], primaryOk: true, hiddenRisk: true };
+      LF.compare = LIFT.compareSets({ stability: 70, symmetry: 80, rom: 40 }, LF.result);
+      LF.relay = LIFT.relayOf({ cfg, view: LF.view, result: LF.result, feel: LF.feel || "red" });
+      renderLiftAfter(LF.result, cfg);
+    },
+  };
+  if ($("liftStart")) $("liftStart").onclick = startLift;
+  if ($("liftFlip")) $("liftFlip").onclick = async () => { LF.facing = LF.facing === "user" ? "environment" : "user"; if (LF.running) { stopLift(false); await startLift(); } else toast(LF.facing === "user" ? "已切换到前置镜头" : "已切换到后置镜头"); };
+  if ($("liftVoice")) $("liftVoice").onclick = () => { LF.voice = !LF.voice; $("liftVoice").setAttribute("aria-pressed", LF.voice); $("liftVoice").textContent = "语音：" + (LF.voice ? "开" : "关"); if (!LF.voice && "speechSynthesis" in window) speechSynthesis.cancel(); };
+  if ($("liftUpload")) $("liftUpload").onclick = () => { $("liftFile").onchange = () => runLiftVideo($("liftFile").files[0]); $("liftFile").value = ""; $("liftFile").click(); };
+  document.addEventListener("visibilitychange", () => { if (document.hidden && LF.running) stopLift(true); });
+
   if (document.readyState === "complete") setTimeout(cacheOfflinePack, 3000);
   else window.addEventListener("load", () => setTimeout(cacheOfflinePack, 3000));
   $("bar").hidden = true;
