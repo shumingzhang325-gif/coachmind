@@ -2678,22 +2678,146 @@
     $("fitGoExec").onclick = () => { FIT.pane = "exec"; renderFit(); };
     $("fitVid").onclick = () => startNew("general", { sportId: "hypertrophy", techId: "squat", athleteId: a.id });
   }
+  function foodStore() { return window.FOOD ? FOOD.loadStore(FIT.id) : null; }
+  function saveFoodStore(st) { if (window.FOOD) FOOD.saveStore(FIT.id, st); }
+  function barPct(got, tgt) { const t = Number(tgt) || 0; if (!(t > 0)) return 0; return Math.max(0, Math.min(100, Math.round((Number(got) || 0) / t * 100))); }
   function renderFitDiet(box, a, p, head = "") {
     const W = FITNESS.weekPlan(p);
-    const D = FITNESS.dietPlan(p, W);
+    let st = foodStore() || { mode: "scale", swaps: {}, eaten: {}, extras: {}, weights: {}, extraKcal: 0 };
+    const D = FITNESS.dietPlan(p, W, new Date(), { extraKcal: st.extraKcal || 0 });
     if (!D.ok) { box.innerHTML = `${head}<div class="msg"><b>还不能计算饮食</b><br>${(D.errors || []).map(esc).join("<br>")}</div>`; return; }
+    if (!window.FOOD) { box.innerHTML = `${head}<div class="msg"><b>饮食模块未加载</b></div>`; return; }
+    const today = todayStr();
+    const day = D.days.find(d => d.date === today) || D.days[0];
+    const swaps = (st.swaps && st.swaps[today]) || {};
+    const plan = FOOD.planDayMeals(day, { mode: st.mode, swaps });
+    const eatenMap = (st.eaten && st.eaten[today]) || {};
+    const extras = (st.extras && st.extras[today]) || [];
+    const eaten = FOOD.eatenTotals(plan, eatenMap, extras);
+    const remain = FOOD.remainOf(plan.targets, eaten);
+    const trend = FOOD.weightTrend(st, today);
+    const cal = FOOD.calibrate(st, p.goal, today);
+    const cat = FIT.foodCat || "all";
+    const q = FIT.foodQ || "";
+    const foods = FOOD.searchFoods(q, cat);
+    const spark = trend.days.map(d => d.kg);
+    const known = spark.filter(v => v != null);
+    const minW = known.length ? Math.min(...known) : 0, maxW = known.length ? Math.max(...known) : 1;
+    const spanW = Math.max(0.4, maxW - minW);
     box.innerHTML = head + `
+      <div class="fit-card" id="fitWeightCard"><h3>晨重打卡</h3>
+        <p>早上空腹称重，只记今天的体重。日期按本地日历保存。</p>
+        <div class="fit-weight-row">
+          <input class="n" id="fitKgMorning" type="number" inputmode="decimal" min="30" max="250" step="0.1" placeholder="${p.weight_kg || 70}" value="${st.weights[today] || ""}">
+          <span>kg</span>
+          <button class="btn sm" id="fitKgSave" type="button">记下今日晨重</button>
+        </div>
+        <div class="fit-spark" aria-hidden="true">${trend.days.map(d => {
+          const h = d.kg == null ? 8 : Math.round(10 + (d.kg - minW) / spanW * 36);
+          return `<i style="height:${h}px" title="${esc(d.date)}"></i>`;
+        }).join("")}</div>
+        <p class="fit-note">近 14 天　本周均 ${trend.thisWeek.avg == null ? "—" : trend.thisWeek.avg + " kg"}　上周均 ${trend.lastWeek.avg == null ? "—" : trend.lastWeek.avg + " kg"}${trend.delta == null ? "" : "　差 " + (trend.delta > 0 ? "+" : "") + trend.delta + " kg"}</p>
+      </div>
+      <div class="fit-card" id="fitCalCard"><h3>热量校准</h3>
+        <p>${esc(cal.text)}</p>
+        <p class="fit-note">当前校准 ${st.extraKcal ? ((st.extraKcal > 0 ? "+" : "") + st.extraKcal + " kcal") : "公式基线"}。增肌期望每周涨约 0.2%–0.5% 体重，减脂期望每周降约 0.4%–0.8%。</p>
+        <div class="fit-cal-btns">
+          <button class="btn sm ok" id="fitCalApply" type="button" ${cal.ready && cal.deltaKcal ? "" : "disabled"}>采纳并应用到碳循环目标</button>
+          <button class="btn sm" id="fitCalReset" type="button">还原为公式基线</button>
+        </div>
+      </div>
       <div class="fit-card"><h3>每日目标</h3>
         <p>基础代谢 ${D.bmr} kcal　维持 ${D.tdee} kcal　目标 ${D.target} kcal　周均 ${D.weekAvg} kcal</p>
-        <p>蛋白质 ${D.proteinG} g/天（${D.proteinPerKg} g/kg）</p>
+        <p>蛋白质 ${D.proteinG} g/天（${D.proteinPerKg} g/kg）${D.extraKcal ? "　已按晨重校准 " + (D.extraKcal > 0 ? "+" : "") + D.extraKcal + " kcal" : ""}</p>
         <div class="row fit-kcal"><label for="fitAdj">热量微调</label><input class="n" id="fitAdj" type="range" min="-200" max="200" step="25" value="${p.calorieAdjust || 0}"><span class="n" id="fitAdjN">${p.calorieAdjust || 0}</span></div>
+      </div>
+      <div class="fit-card" id="fitMealHead"><h3>今日配餐　${esc(day.carbName)}</h3>
+        <p>${esc(day.day)}　${esc(day.parts)}　计划 ${plan.planned.kcal} / 目标 ${plan.targets.kcal} kcal</p>
+        <div class="fit-prog">
+          ${[["kcal", "热量", plan.planned.kcal, plan.targets.kcal], ["p", "蛋白", plan.planned.p, plan.targets.p], ["c", "碳水", plan.planned.c, plan.targets.c], ["f", "脂肪", plan.planned.f, plan.targets.f]].map(([k, n, g, t]) =>
+            `<div><div class="hd"><span>今日已配 / 目标 · ${n}</span><b class="n">${g} / ${t}</b></div><div class="trk"><i style="width:${barPct(g, t)}%"></i></div></div>`).join("")}
+        <p class="fit-note">今日已吃 ${eaten.kcal} kcal　蛋白 ${eaten.p} g　碳水 ${eaten.c} g　脂肪 ${eaten.f} g</p>
+        </div>
+        <p class="fit-note">还差 ${remain.kcal} kcal　蛋白 ${remain.p} g　碳水 ${remain.c} g　脂肪 ${remain.f} g</p>
+        <div class="fit-mode" id="fitMode">
+          <button type="button" data-m="scale" aria-pressed="${st.mode !== "canteen"}">精称模式（克数）</button>
+          <button type="button" data-m="canteen" aria-pressed="${st.mode === "canteen"}">食堂外卖估算模式（掌心·拳头·勺子）</button>
+        </div>
+      </div>
+      ${plan.meals.map(m => `<article class="fit-card fit-meal" data-meal="${m.k}">
+        <div class="fit-meal-hd"><h3>${esc(m.name)}</h3><span class="n">${m.totals.kcal} kcal</span></div>
+        <p class="fit-note">本餐目标 蛋白 ${m.targets.p} g　碳水 ${m.targets.c} g　脂肪 ${m.targets.f} g</p>
+        ${m.items.map(it => `<div class="fit-foodline">
+          <div><b>${esc(it.name)}</b> <em>${esc(it.stateLabel)}</em><div class="cue">${esc(it.portion)}</div>
+          <div class="cue">${it.mac.kcal} kcal　P ${it.mac.p}　C ${it.mac.c}　F ${it.mac.f}</div></div>
+          ${it.role === "protein" || it.role === "carb" || it.role === "fat" ? `<div class="fit-swap"><select data-meal="${m.k}" data-role="${it.role}">${(FOOD.SWAP[it.role] || []).map(id => { const f = FOOD.foodOf(id); return `<option value="${id}" ${id === it.id ? "selected" : ""}>${esc(f.name)} · ${esc(FOOD.stateLabel(f))}</option>`; }).join("")}</select><button class="btn sm" data-swapmeal="${m.k}" data-role="${it.role}" type="button">换食材</button></div>` : ""}
+        </div>`).join("")}
+        <button class="btn ${eatenMap[m.k] ? "" : "go"}" data-eat="${m.k}" type="button" style="width:100%;margin-top:8px">${eatenMap[m.k] ? "本餐已吃，点此取消" : "一键勾选本餐已吃"}</button>
+      </article>`).join("")}
+      <div class="fit-card"><h3>快捷补充记录</h3>
+        <div class="fit-extra">
+          <select id="fitExtraFood">${FOOD.FOODS.map(f => `<option value="${f.id}">${esc(f.name)} · ${esc(FOOD.stateLabel(f))}</option>`).join("")}</select>
+          <input class="n" id="fitExtraG" type="number" min="1" max="1200" step="1" value="100" inputmode="decimal">
+          <button class="btn sm" id="fitExtraAdd" type="button">记下</button>
+        </div>
+        ${extras.length ? extras.map((x, i) => { const f = FOOD.foodOf(x.id); const mac = FOOD.macrosOf(f, x.grams); return `<p class="fit-note">${esc(f ? f.name : x.id)} ${x.grams} g　${mac.kcal} kcal <button class="link" data-exdel="${i}" type="button">删除</button></p>`; }).join("") : `<p class="fit-note">加餐、饮料或没按配餐吃的食物可以记在这里。</p>`}
       </div>
       ${D.notes.map(n => `<p class="fit-note">${esc(n)}</p>`).join("")}
       <div class="fit-diet">${D.days.map(d => `<div class="d"><div class="hd"><span>${esc(d.day)}　${esc(d.parts)}</span><span>${esc(d.carbName)}</span></div>
         <div class="mac"><div><b>${d.kcal}</b><span>kcal</span></div><div><b>${d.carbG}</b><span>碳水 g</span></div><div><b>${d.protein}</b><span>蛋白 g</span></div><div><b>${d.fat}</b><span>脂肪 g</span></div></div>
-        <p class="fit-note">${esc(d.peri)}</p></div>`).join("")}</div>`;
+        <p class="fit-note">${esc(d.peri)}</p></div>`).join("")}</div>
+      <div class="fit-card" id="fitFoodLib"><h3>中式健身食材库</h3>
+        <p class="fit-note">每 100 g 参考《中国食物成分表》常见标准值，并标明生重或熟重。手掌、拳头、勺子只作目测参考。</p>
+        <input class="fit-quick" id="fitFoodQ" type="search" placeholder="搜索鸡胸、米饭、燕麦…" value="${esc(q)}">
+        <div class="fit-chips" id="fitFoodCat">
+          <button type="button" data-c="all" aria-pressed="${cat === "all"}">全部</button>
+          ${FOOD.CATS.map(c => `<button type="button" data-c="${c.k}" aria-pressed="${cat === c.k}">${esc(c.name)}</button>`).join("")}
+        </div>
+        <div class="fit-lib">${foods.map(f => `<div class="fit-lib-item">
+          <div class="hd"><b>${esc(f.name)}</b><span>${esc(FOOD.stateLabel(f))}</span></div>
+          <div class="mac"><div><b>${f.kcal}</b><span>kcal</span></div><div><b>${f.p}</b><span>蛋白</span></div><div><b>${f.c}</b><span>碳水</span></div><div><b>${f.f}</b><span>脂肪</span></div></div>
+          <p class="fit-note">${esc(f.hand && f.hand.text || "")}${f.note ? "　" + esc(f.note) : ""}</p>
+        </div>`).join("") || `<p class="fit-note">没有匹配的食材。</p>`}</div>
+      </div>`;
     $("fitAdj").oninput = () => { $("fitAdjN").textContent = $("fitAdj").value; };
     $("fitAdj").onchange = async () => { p.calorieAdjust = Number($("fitAdj").value); await saveFit(p); renderFit(); };
+    $("fitKgSave").onclick = () => {
+      const R = FOOD.logWeight(st, $("fitKgMorning").value, today);
+      if (!R.ok) { toast(R.error); return; }
+      saveFoodStore(R.store); toast("已记下今日晨重 " + R.kg + " kg"); renderFit();
+    };
+    $("fitCalApply").onclick = () => {
+      if (!cal.ready || !cal.deltaKcal) { toast("目前不必调整热量"); return; }
+      st = FOOD.applyCalibration(st, cal, today); saveFoodStore(st); toast("已应用到碳循环目标"); renderFit();
+    };
+    $("fitCalReset").onclick = () => { st = FOOD.restoreBaseline(st); saveFoodStore(st); toast("已还原为公式基线"); renderFit(); };
+    box.querySelectorAll("#fitMode button").forEach(b => b.onclick = () => { st.mode = b.dataset.m; saveFoodStore(st); renderFit(); });
+    box.querySelectorAll("button[data-swapmeal]").forEach(b => b.onclick = () => {
+      const sel = box.querySelector(`select[data-meal="${b.dataset.swapmeal}"][data-role="${b.dataset.role}"]`);
+      if (!sel) return;
+      st.swaps = st.swaps || {}; st.swaps[today] = st.swaps[today] || {};
+      st.swaps[today][b.dataset.swapmeal] = Object.assign({}, st.swaps[today][b.dataset.swapmeal], { [b.dataset.role]: sel.value });
+      saveFoodStore(st); toast("已按目标克数重算份量"); renderFit();
+    });
+    box.querySelectorAll("button[data-eat]").forEach(b => b.onclick = () => {
+      st.eaten = st.eaten || {}; st.eaten[today] = st.eaten[today] || {};
+      st.eaten[today][b.dataset.eat] = !st.eaten[today][b.dataset.eat];
+      saveFoodStore(st); renderFit();
+    });
+    $("fitExtraAdd").onclick = () => {
+      const id = $("fitExtraFood").value, grams = Number($("fitExtraG").value);
+      if (!FOOD.foodOf(id) || !(grams > 0)) { toast("请选择食材并填写克数"); return; }
+      st.extras = st.extras || {}; st.extras[today] = (st.extras[today] || []).concat([{ id, grams }]);
+      saveFoodStore(st); renderFit();
+    };
+    box.querySelectorAll("button[data-exdel]").forEach(b => b.onclick = () => {
+      st.extras[today] = (st.extras[today] || []).filter((_, i) => i !== Number(b.dataset.exdel));
+      saveFoodStore(st); renderFit();
+    });
+    $("fitFoodQ").onchange = () => { FIT.foodQ = $("fitFoodQ").value; renderFit(); };
+    $("fitFoodQ").oninput = () => { FIT.foodQ = $("fitFoodQ").value; };
+    $("fitFoodQ").onkeydown = e => { if (e.key === "Enter") { FIT.foodQ = $("fitFoodQ").value; renderFit(); } };
+    box.querySelectorAll("#fitFoodCat button").forEach(b => b.onclick = () => { FIT.foodCat = b.dataset.c; renderFit(); });
   }
   function schemeReps(m) {
     const n = parseInt(String(m && m.reps || "8"), 10);

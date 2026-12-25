@@ -459,5 +459,79 @@ console.log("\n引导式视频动作扫描");
   check(/动作扫描结构受限/.test(pack.text) && /踝关节背屈受限/.test(pack.text), "证据包写入扫描受限");
 }
 
+console.log("\n食材库、配餐换算与晨重校准");
+{
+  const FOOD = require("../food.js");
+  const lib = FOOD.libraryIntegrity();
+  check(lib.ok && lib.n >= 30, `食材库完整 ${lib.n} 项`);
+  check(FOOD.foodOf("chicken_raw").state === "raw" && FOOD.foodOf("chicken_cooked").state === "cooked", "鸡胸肉同时有生重和熟重");
+  check(FOOD.foodOf("noodle_dry").state === "dry" && FOOD.foodOf("noodle_cooked").state === "cooked", "挂面同时有干重和熟重");
+  check(FOOD.foodOf("rice_cooked").state === "cooked" && FOOD.foodOf("oats_dry").state === "dry", "米饭标熟重、燕麦标干重");
+  check(FOOD.searchFoods("鸡胸").length >= 2 && FOOD.searchFoods("", "fat").every(f => f.cat === "fat"), "关键词搜索和分类筛选可用");
+  check(FOOD.FOODS.every(f => f.hand && f.hand.text && FOOD.stateLabel(f)), "每项都有生熟标签和手掌/拳头/勺子参考");
+
+  const p = base({ days: 5, goal: "hypertrophy" });
+  const W = F.weekPlan(p, today);
+  const D = F.dietPlan(p, W, today);
+  ["high", "mid", "low"].forEach(carb => {
+    const day = D.days.find(d => d.carb === carb);
+    const plan = FOOD.planDayMeals(day);
+    const t = plan.targets, g = plan.planned;
+    const pct = (a, b) => Math.abs(a - b) / Math.max(1, b);
+    check(plan.meals.length === 4 && plan.meals.map(m => m.name).join("") === "早餐午餐练后加餐晚餐", `${day.carbName}拆成 4 餐`);
+    check(pct(g.kcal, t.kcal) <= 0.10, `${day.carbName}配餐热量误差 ${(pct(g.kcal, t.kcal) * 100).toFixed(1)}%`);
+    check(pct(g.p, t.p) <= 0.16 && pct(g.c, t.c) <= 0.12 && pct(g.f, t.f) <= 0.16, `${day.carbName}三大营养素误差 P${(pct(g.p, t.p) * 100).toFixed(1)}% C${(pct(g.c, t.c) * 100).toFixed(1)}% F${(pct(g.f, t.f) * 100).toFixed(1)}%`);
+    check(plan.meals.every(m => m.items.some(it => it.role === "protein" && it.grams > 0)), `${day.carbName}每餐都有主蛋白克重`);
+  });
+
+  const high = D.days.find(d => d.carb === "high");
+  let plan = FOOD.planDayMeals(high);
+  const lunchP = plan.meals.find(m => m.k === "lunch").items.find(it => it.role === "protein");
+  plan = FOOD.swapMealFood(plan, "lunch", "protein", "shrimp_raw");
+  const shrimp = plan.meals.find(m => m.k === "lunch").items.find(it => it.role === "protein");
+  check(shrimp.id === "shrimp_raw" && Math.abs(shrimp.mac.p - lunchP.mac.p) <= 1.6, `鸡胸换虾仁后蛋白 ${shrimp.mac.p} g ≈ 原来 ${lunchP.mac.p} g，虾仁 ${shrimp.grams} g`);
+  const lunchBefore = FOOD.planDayMeals(high).meals.find(m => m.k === "lunch");
+  const lunchCarb0 = lunchBefore.items.filter(it => it.role === "carb" || it.role === "carb2").reduce((s, it) => s + it.mac.c, 0);
+  plan = FOOD.swapMealFood(FOOD.planDayMeals(high), "lunch", "carb", "sweet_potato");
+  const lunchAfter = plan.meals.find(m => m.k === "lunch");
+  const potato = lunchAfter.items.find(it => it.role === "carb");
+  const lunchCarb1 = lunchAfter.items.filter(it => it.role === "carb" || it.role === "carb2").reduce((s, it) => s + it.mac.c, 0);
+  check(potato.id === "sweet_potato" && Math.abs(lunchCarb1 - lunchCarb0) <= 3.5, `米饭换红薯后本餐碳水 ${lunchCarb1.toFixed(1)} g ≈ 原来 ${lunchCarb0.toFixed(1)} g，红薯 ${potato.grams} g`);
+  const beef = FOOD.swapMealFood(FOOD.planDayMeals(high), "lunch", "protein", "beef_braised").meals.find(m => m.k === "lunch").items.find(it => it.role === "protein");
+  check(beef.id === "beef_braised" && beef.stateLabel === "熟重", "卤牛肉按熟重等量换算");
+  const canteen = FOOD.planDayMeals(high, { mode: "canteen" });
+  check(canteen.meals[1].items.some(it => /掌心|拳头|勺/.test(it.portion)), "食堂模式给出掌心/拳头/勺子份量");
+
+  const end = "2026-10-14";
+  let st = FOOD.emptyStore();
+  for (let i = 13; i >= 0; i--) {
+    const d = C.ymd((() => { const x = C.parseYmd(end); x.setDate(x.getDate() - i); return x; })());
+    st = FOOD.logWeight(st, 75.0, d).store;
+  }
+  let cal = FOOD.calibrate(st, "hypertrophy", end);
+  check(cal.ready && cal.deltaKcal === 150 && /持平|\+150/.test(cal.text), `连续两周体重持平触发 +150：${cal.text}`);
+  st = FOOD.applyCalibration(st, cal, end);
+  check(st.extraKcal === 150, "采纳后热量校准 +150");
+  const up = F.dietPlan(p, W, today, { extraKcal: st.extraKcal });
+  check(up.target === D.target + 150 && up.extraKcal === 150, `应用到碳循环后目标 ${up.target}`);
+  st = FOOD.restoreBaseline(st);
+  check(st.extraKcal === 0 && F.dietPlan(p, W, today, { extraKcal: 0 }).target === D.target, "还原为公式基线");
+
+  st = FOOD.emptyStore();
+  for (let i = 13; i >= 0; i--) {
+    const d = C.ymd((() => { const x = C.parseYmd(end); x.setDate(x.getDate() - i); return x; })());
+    const kg = i >= 7 ? 75.0 : 75.6;
+    st = FOOD.logWeight(st, kg, d).store;
+  }
+  cal = FOOD.calibrate(st, "hypertrophy", end);
+  check(cal.ready && cal.deltaKcal === -150 && /−150|-150/.test(cal.text), `涨得偏快触发 -150：${cal.text}`);
+
+  const trend = FOOD.weightTrend(st, end);
+  check(trend.days.length === 14 && trend.thisWeek.avg === 75.6 && trend.lastWeek.avg === 75, "近 14 天趋势与周均体重可对比");
+  check(C.ymd(C.parseYmd(end)) === end, "晨重日期走本地 ymd/parseYmd");
+  const badW = FOOD.logWeight(FOOD.emptyStore(), 12, end);
+  check(!badW.ok, "异常晨重不写入");
+}
+
 console.log(fail ? `\n${fail} 项失败 ✗` : "\n全部通过 ✓");
 process.exit(fail ? 1 : 0);

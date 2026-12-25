@@ -731,7 +731,7 @@
     return { kcal: Math.round(used), protein: proteinG, carb: Math.max(0, carbG), fat: Math.max(0, fatG) };
   }
 
-  function dietPlan(raw, week, today = new Date()) {
+  function dietPlan(raw, week, today = new Date(), opts = {}) {
     const p = sanitizeProfile(raw);
     const err = profileErrors(p);
     const W = week && week.days ? week : weekPlan(p, today);
@@ -739,7 +739,8 @@
     if (!bmr) return { ok: false, errors: err.length ? err : ["建档数据不足，无法计算热量"], days: [] };
     const act = activityOf(p);
     const tdee = Math.round(bmr * act);
-    const target = targetKcal(p, tdee);
+    const extraKcal = clamp(Math.round(Number(opts && opts.extraKcal) || 0), -400, 400);
+    const target = targetKcal(p, tdee) + extraKcal;
     const proteinG = Math.round(p.weight_kg * proteinPerKg(p));
     const types = W.days.map(d => d.carb || (d.rest ? "low" : "mid"));
     const nH = types.filter(t => t === "high").length, nL = types.filter(t => t === "low").length, nM = 7 - nH - nL;
@@ -770,7 +771,7 @@
     const mean = a => a.length ? a.reduce((s, v) => s + v, 0) / a.length : null;
     return {
       ok: !err.length, errors: err, bmr: Math.round(bmr), tdee, activity: act, target, proteinG,
-      proteinPerKg: proteinPerKg(p), goal: p.goal, adjust: p.calorieAdjust || 0,
+      proteinPerKg: proteinPerKg(p), goal: p.goal, adjust: p.calorieAdjust || 0, extraKcal,
       days, weekAvg: Math.round(avg),
       carbOrder: { high: mean(carbH), mid: mean(carbM), low: mean(carbL) },
       notes: [
