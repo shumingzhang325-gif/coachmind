@@ -908,6 +908,7 @@
       <td>${s.step_length_m != null ? s.step_length_m.toFixed(2) : "–"}</td><td>${s.touchdown_distance_m != null ? s.touchdown_distance_m.toFixed(2) : "–"}</td></tr>`).join("")}
       </table></div>` : "";
     renderCards();
+    renderPhysioBox();
     $("coachNote").value = S.coachNote || "";
     $("deleteBtn").hidden = !S.savedId;
     $("saveBtn").textContent = S.savedId ? "更新" : "保存";
@@ -1113,6 +1114,7 @@
       fpsReal: S.fpsReal, N: S.N, summary: R.summary, contactMethod: R.contactMethod || null, confirmed: !!(R.manual || R.manualJump), tilt: R.tilt ?? null, depthDrift: R.depthDrift ?? null, steps: R.steps || null, notes: R.notes || [],
       hits: S.hits.map(h => h.id), verdicts: S.verdicts, coachNote: $("coachNote").value.trim(),
       reviewed: Object.values(S.verdicts).some(Boolean), series: S.savedSeries || packSeries(),
+      physio: S.physio || null,
     };
     await dbPut("analyses", rec);
     S.savedId = rec.id; S.date = rec.date; S.savedSeries = rec.series; S.coachNote = rec.coachNote;
@@ -1128,7 +1130,7 @@
     if (!rec) return;
     for (const k of Object.keys(S)) delete S[k];
     Object.assign(S, { action: rec.action, sportId: rec.sportId, techId: rec.techId, checks: Object.assign({}, rec.checks || {}), athleteId: rec.athleteId, athleteName: rec.athleteName, fpsReal: rec.fpsReal, N: rec.N,
-      savedId: rec.id, date: rec.date, verdicts: Object.assign({}, rec.verdicts), coachNote: rec.coachNote, fileName: rec.fileName, savedSeries: rec.series });
+      savedId: rec.id, date: rec.date, verdicts: Object.assign({}, rec.verdicts), coachNote: rec.coachNote, fileName: rec.fileName, savedSeries: rec.series, physio: rec.physio || null });
     const series = rec.series || {};
     S.result = { action: rec.action, fps: rec.fpsReal, contactMethod: rec.contactMethod || null, depthDrift: rec.depthDrift ?? null, manual: !!rec.confirmed, summary: rec.summary, steps: rec.steps, notes: rec.notes, events: series.events || {}, series, jumps: rec.jumps || [] };
     if (rec.action === "general" && series.knee) S.N = series.knee.length;
@@ -1294,7 +1296,7 @@
     const prepared = window.SESSION && a.sessions && a.sessions[todayStr()] && !a.sessions[todayStr()].rest ? a.sessions[todayStr()] : null;
     const stateNote = prepared && (R.level === "red" || R.level === "yellow") ? `<div class="msg" style="margin:6px 0">今天状态${R.level === "red" ? "差" : "一般"}，这堂课是之前排的：点“修改这堂课”，按今天的状态重新排</div>` : "";
     const sess = prepared ? stateNote + `<div class="prep-sum">已备课　共 ${prepared.total} 分钟${prepared.edited ? "　教练改过" : ""}${prepared.run && prepared.run.done ? "　已完成" : ""}</div>` + prepared.blocks.map(b => `<div class="bk"><b>${esc(b.t)}<span class="pmin">${b.min} 分</span></b>${b.items.map(i => `<div>${esc(i)}</div>`).join("")}</div>`).join("")
-      : day ? day.blocks.map(b => `<div class="bk"><b>${esc(b.t)}</b>${b.items.map(i => `<div>${esc(i)}</div>`).join("")}</div>`).join("") : `<div class="bk"><b>今天没有安排训练</b><div>休息或轻松活动</div></div>`;
+      : day ? day.blocks.map(b => `<div class="bk"><b>${esc(b.t)}</b>${b.items.map(i => `<div>${esc(i)}</div>`).join("")}${b.hrHint ? `<div class="hrhint">${esc(b.hrHint)}</div>` : ""}</div>`).join("") : `<div class="bk"><b>今天没有安排训练</b><div>休息或轻松活动</div></div>`;
     const canPrep = window.SESSION && day0 && !day0.blocks.every(b => /^休息/.test(b.t));
     const lv = { green: "状态良好", yellow: "注意", red: "需要恢复", none: "今天还没打卡" }[R.level];
     // 今天可能已有场边模式写入的 RPE 和时长（没有睡眠、疲劳）：缺的项用默认值，不能显示成空
@@ -1309,7 +1311,7 @@
         <div class="q"><span>肌肉酸痛（1 没有，5 很痛）</span>${scale("soreness", cur.soreness)}</div>
         <div class="inrow"><label>训练 RPE（0–10，训练后填）<input type="number" inputmode="decimal" id="ciRpe" value="${cur.rpe ?? ""}" min="0" max="10"></label><label>训练时长（分钟）<input type="number" inputmode="numeric" id="ciMin" value="${cur.minutes ?? ""}" min="0"></label></div>
         <div class="inrow"><label>平均心率（可选）<input type="number" inputmode="numeric" id="ciHrAvg" value="${cur.hr && cur.hr.hrAvg ? cur.hr.hrAvg : ""}" min="30" max="230"></label><label>导入手表记录<input type="file" id="ciHrFile" accept=".tcx,.gpx,.csv,.txt,application/xml,text/xml,text/csv"></label></div>
-        <p class="lead" style="font-size:12px;margin:0 0 8px">手表记录：从 Garmin Connect、Strava、HealthFit（Apple Watch）等导出 TCX / GPX / CSV 文件。短跑、力量、跳跃课心率跟不上，以 RPE × 时长为准。</p>
+        <p class="lead" style="font-size:12px;margin:0 0 8px">手表记录：从 Garmin Connect、Strava、HealthFit（Apple Watch）等导出 TCX / GPX / CSV 文件。也可以用快捷指令一键导入（见档案页）。短跑、力量、跳跃课心率跟不上，以 RPE × 时长为准。</p>
         <button class="btn go" id="ciSave">保存今日状态</button></div>` : ""}
       ${cur.hr ? `<div class="msg" style="margin-top:8px"><b>心率负荷</b>　${cur.hr.trimp != null ? `TRIMP ${cur.hr.trimp}` : ""}${cur.hr.hrAvg ? `　平均 ${cur.hr.hrAvg}` : ""}${cur.hr.hrPeak ? `　最高 ${cur.hr.hrPeak}` : ""}${cur.hr.zoneMin ? `<br><small>${cur.hr.zoneMin.map((m, i) => `${i + 1} 区 ${m} 分`).join("　")}</small>` : ""}${(cur.hr.notes || []).map(n => `<br><small>${esc(n)}</small>`).join("")}</div>` : ""}
       <div class="sess"><b style="font-size:15px">${w ? `第 ${wi + 1} 周　${w.phaseName}${w.deload ? "　调整周" : ""}` : ""}</b>${day && day.adjusted ? `<div class="msg" style="margin:6px 0">${day.adjusted === "race" ? "比赛日：比赛照常，按状态打卡加了提醒" : day.adjusted === "red" ? "今天状态差，已把计划改为恢复课" : "今天状态一般，高强度内容已降强度"}</div>` : ""}${sess}
@@ -1359,7 +1361,7 @@
   }
   function prepOpts(date) {
     const PL = A.C.PL, D = planDayFor(date);
-    return { R: date === todayStr() ? A.C.R : null, F: PL.factors, group: PL.sport ? PL.sport.group : "speed", week: D.w ? Object.assign({ index: D.wi }, D.w) : null, date };
+    return { R: date === todayStr() ? A.C.R : null, F: PL.factors, group: PL.sport ? PL.sport.group : "speed", week: D.w ? Object.assign({ index: D.wi }, D.w) : null, date, athlete: A.cur };
   }
   async function savePrep(S) {
     const a = A.cur, keep = {};
@@ -1655,7 +1657,7 @@
       <p class="lead" style="margin:-4px 0 12px">${esc(PL.phases.find(p => p.key === w.phase).goal)}${w.deload ? "。本周训练量约为平时的 60%，让身体吸收训练效果" : ""}</p>
       ${w.days.map(d => { const date = COACH.parseYmd(w.start); date.setDate(date.getDate() + d.dow); const isToday = COACH.ymd(date) === todayStr();
         const ds = COACH.ymd(date), canPrep = window.SESSION && ds >= todayStr() && !d.blocks.every(b => /^休息/.test(b.t)), done = A.cur.sessions && A.cur.sessions[ds];
-        return `<div class="day ${isToday ? "today-day" : ""}"><div class="dn">${d.day}<small>${date.getMonth() + 1}/${date.getDate()}</small>${canPrep ? `<button class="dprep" data-prep="${ds}">${done ? "已备课" : "备课"}</button>` : ""}</div><div>${d.blocks.map(b => `<div class="bk"><b>${esc(b.t)}</b>${b.items.map(i => `<div>${esc(i)}</div>`).join("")}</div>`).join("")}</div></div>`; }).join("")}
+        return `<div class="day ${isToday ? "today-day" : ""}"><div class="dn">${d.day}<small>${date.getMonth() + 1}/${date.getDate()}</small>${canPrep ? `<button class="dprep" data-prep="${ds}">${done ? "已备课" : "备课"}</button>` : ""}</div><div>${d.blocks.map(b => `<div class="bk"><b>${esc(b.t)}</b>${b.items.map(i => `<div>${esc(i)}</div>`).join("")}${b.hrHint ? `<div class="hrhint">${esc(b.hrHint)}</div>` : ""}</div>`).join("")}</div></div>`; }).join("")}
       ${PL.focus.length ? `<div class="msg ok" style="margin-top:12px"><b>当前重点：</b>${PL.focus.map(f => (window.BRAIN && BRAIN.CAPS[f] ? BRAIN.CAPS[f].name : f)).join("、")}（来自“画像”页的诊断推理）</div>` : ""}
       ${PL.load ? `<p class="lead" style="font-size:13px;margin-top:12px">负荷自检：本周计划负荷约 ${PL.load.weekly[A.week]}（RPE × 分钟，估算）${PL.load.ratio[A.week] != null ? `，是前几周平均的 ${PL.load.ratio[A.week]} 倍` : ""}。全程最大 ${PL.load.max ?? "–"} 倍（建议 ≤ 1.3）${w.ramp ? `；本周是过渡周，量约为课表的 ${Math.round(w.ramp * 100)}%` : ""}。</p>` : ""}
       <p class="lead" style="font-size:13px;margin-top:12px">计划从 ${esc(PL.start || "")} 开始，按周期化原则排到目标日期，是模板建议，需要教练审核调整。每个测试周录入新成绩后，画像和计划会自动更新。</p>
@@ -1663,6 +1665,156 @@
     $("p-plan").querySelectorAll(".wk").forEach(b => b.onclick = () => { A.week = Number(b.dataset.i); renderPlanPane(); });
     $("p-plan").querySelectorAll("[data-prep]").forEach(b => b.onclick = () => openPrep(b.dataset.prep));
     const nowEl = $("p-plan").querySelector(".wk.now"); if (nowEl) nowEl.scrollIntoView({ block: "nearest", inline: "center" });
+  }
+
+  function hrPanelHtml(a) {
+    if (!window.HRLOAD) return "";
+    const Z = HRLOAD.zonesOf(a);
+    const src = Z ? Z.source : "还不能计算区间";
+    const zones = Z ? `<ul class="hr-zones">${Z.zones.map(z => `<li><span>${esc(z.name)}<br><small>${esc(z.pct || "")}</small></span><b>${esc(z.label)}</b></li>`).join("")}</ul>
+      <p class="lead" style="font-size:12px">${esc(Z.note || "")}　单位：次/分</p>` : `<p class="lead">请填写出生年份，或实测最大心率，才能估算区间。</p>`;
+    const lthrLine = a.lthr ? `已标定乳酸阈 ${a.lthr} 次/分${a.lthrDate ? "　" + a.lthrDate.replace(/-/g, "/") : ""}${a.lthrMethod === "tt30" ? "　30 分钟测试" : a.lthrMethod === "manual" ? "　手动填写" : ""}` : "尚未标定乳酸阈：有实测值或完成 30 分钟计时测试后，区间会改按乳酸阈计算";
+    const tpl = HRLOAD.importUrlTemplate(new URL(".", location.href).href);
+    return `<div class="hr-panel" id="hrPanel">
+      <h3>个体心率域与乳酸阈标定</h3>
+      <p class="hr-src">${esc(src)}</p>
+      <p class="lead" style="font-size:13px">${esc(lthrLine)}</p>
+      ${zones}
+      <h3 class="sec">手动写入</h3>
+      <div class="inrow"><label>静息心率（次/分）<input type="number" inputmode="numeric" id="hrRestIn" min="30" max="120" value="${a.hrRest ?? ""}"></label>
+        <label>最大心率（次/分）<input type="number" inputmode="numeric" id="hrMaxIn" min="121" max="230" value="${a.hrMax ?? ""}"></label></div>
+      <div class="inrow"><label>乳酸阈心率（次/分）<input type="number" inputmode="numeric" id="lthrIn" min="100" max="220" value="${a.lthr ?? ""}"></label>
+        <label>阈值配速（可选）<input type="text" id="lthrPaceIn" placeholder="如 4:10/km" value="${esc(a.lthrPace || "")}"></label></div>
+      <button class="btn go" id="hrSaveManual" style="width:100%;margin-top:8px">保存到档案</button>
+      <h3 class="sec">30 分钟计时测试</h3>
+      <p class="lead" style="font-size:13px">充分热身后全力跑、骑或游 30 分钟。取最后 20 分钟平均心率作为场地乳酸阈。有效覆盖至少 25 分钟。这不是抽血测试，结果需教练审核。</p>
+      <div class="inrow"><label>导入测试的手表记录<input type="file" id="hrTtFile" accept=".tcx,.gpx,.csv,.txt,application/xml,text/xml,text/csv"></label></div>
+      <div id="hrTtOut"></div>
+      <h3 class="sec">Apple Watch 快捷指令配置步骤</h3>
+      <div class="hr-guide">
+        <ol>
+          <li>打开 iPhone「快捷指令」，点右上角加号。</li>
+          <li>添加操作「查找健康样本」或「查找体能训练」，选出今天这次训练。</li>
+          <li>读取时长、平均心率、最高心率；需要时再填 RPE 和训练类型。</li>
+          <li>添加「打开 URL」，把下面的模板贴进去，把中文占位换成快捷指令变量。日期用本地日期，不要用世界时。</li>
+          <li>保存后可放到主屏幕。训练结束点一下，会打开知练并请你确认写入当前运动员。</li>
+        </ol>
+        <p>本页读不到「健康」App 里的数据，只能靠快捷指令打开这个网址，或导入 TCX / GPX / CSV。</p>
+      </div>
+      <button class="btn" id="hrCopyTpl" style="width:100%">复制导入网址模板</button>
+      <p class="lead" style="font-size:12px;margin-top:8px;word-break:break-all">${esc(tpl)}</p>
+      <div class="inrow" style="margin-top:10px"><label>也可以在这里导入 TCX / GPX / CSV<input type="file" id="hrFileImport" accept=".tcx,.gpx,.csv,.txt,application/xml,text/xml,text/csv"></label></div>
+    </div>`;
+  }
+  function bindHrPanel(a) {
+    if (!$("hrPanel") || !window.HRLOAD) return;
+    $("hrSaveManual").onclick = async () => {
+      const patch = { hrRest: $("hrRestIn").value, hrMax: $("hrMaxIn").value, lthr: $("lthrIn").value, lthrPace: $("lthrPaceIn").value.trim(), lthrDate: todayStr(), lthrMethod: "manual" };
+      const next = HRLOAD.applyCalibration(a, patch);
+      ["hrMax", "hrRest", "lthr", "lthrDate", "lthrMethod", "lthrPace"].forEach(k => { if (next[k] == null) delete a[k]; else a[k] = next[k]; });
+      await saveAthlete(); A.C = await computeAthlete(a); toast("已保存心率标定"); renderInfoPane(); renderBoardOnly();
+    };
+    $("hrCopyTpl").onclick = async () => {
+      const tpl = HRLOAD.importUrlTemplate(new URL(".", location.href).href);
+      try { await navigator.clipboard.writeText(tpl); toast("已复制导入网址模板"); }
+      catch (e) { prompt("请长按复制", tpl); }
+    };
+    const readWorkout = async file => {
+      if (!file) return null;
+      try { return HRLOAD.parseWorkout(file.name, await file.text()); } catch (e) { return null; }
+    };
+    $("hrTtFile").onchange = async ev => {
+      const w = await readWorkout(ev.target.files && ev.target.files[0]);
+      if (!w) { toast("没读出心率数据：请导出含心率的 TCX / GPX / CSV"); return; }
+      const R = HRLOAD.estimateLthrFromTT30(w.samples);
+      $("hrTtOut").innerHTML = `<div class="msg ${R.ok ? "ok" : ""}"><b>${R.ok ? `估算乳酸阈 ${R.lthr} 次/分` : "这次记录还不能用来标定"}</b>
+        ${R.coveredMin != null ? `<br>有效覆盖 ${R.coveredMin} 分钟` : ""}${R.reliability ? `　可靠性 ${R.reliability === "high" ? "较高" : R.reliability === "mid" ? "一般" : "偏低"}` : ""}
+        ${(R.notes || []).map(n => `<br><small>${esc(n)}</small>`).join("")}</div>
+        ${R.ok ? `<button class="btn go" id="hrTtSave" style="width:100%">把 ${R.lthr} 写入乳酸阈</button>` : ""}`;
+      if ($("hrTtSave")) $("hrTtSave").onclick = async () => {
+        const next = HRLOAD.applyCalibration(a, { lthr: R.lthr, lthrDate: todayStr(), lthrMethod: "tt30" });
+        a.lthr = next.lthr; a.lthrDate = next.lthrDate; a.lthrMethod = next.lthrMethod;
+        await saveAthlete(); A.C = await computeAthlete(a); toast("已写入乳酸阈，区间已更新"); renderInfoPane();
+      };
+    };
+    $("hrFileImport").onchange = async ev => {
+      const w = await readWorkout(ev.target.files && ev.target.files[0]);
+      if (!w) { toast("没读出心率数据：请导出含心率的 TCX / GPX / CSV"); return; }
+      pendingHrImport = { date: todayStr(), minutes: w.minutes, samples: w.samples, source: "file", type: "" };
+      const L = HRLOAD.sessionLoad({ samples: w.samples, minutes: w.minutes }, a);
+      pendingHrImport.hrAvg = L.hrAvg; pendingHrImport.hrPeak = L.hrPeak;
+      showHrImport(pendingHrImport, a, L);
+    };
+  }
+  async function renderPhysioBox() {
+    const box = $("physioBox"); if (!box) return;
+    const tags = ["轻松有氧区", "节奏/有氧强化", "接近或超过乳酸阈", "未标注"];
+    let athlete = null;
+    if (S.athleteId) athlete = (await dbAll("athletes")).find(x => x.id === S.athleteId);
+    const day = S.date ? COACH.ymd(new Date(S.date)) : todayStr();
+    const well = athlete && (athlete.wellness || []).find(x => x.date === day);
+    const same = well && well.hr ? HRLOAD.physioFromHr(well.hr, athlete) : null;
+    if (!S.physio && same) S.physio = Object.assign({ date: day, from: "same-day" }, same);
+    const cur = (S.physio && S.physio.tag) || "未标注";
+    const summary = S.physio && (S.physio.hrAvg || S.physio.zone) ? `当天心率${S.physio.hrAvg ? "　平均 " + S.physio.hrAvg : ""}${S.physio.hrPeak ? "　最高 " + S.physio.hrPeak : ""}${S.physio.zone ? "　" + S.physio.zone : ""}${S.physio.source ? "　" + S.physio.source : ""}` : (same ? "已找到当天导入的心率，可对照技术动作" : "当天还没有心率记录。可先在打卡或快捷指令里导入，再回来对照。");
+    box.innerHTML = `<p class="lead" style="font-size:13px">${esc(summary)}</p>
+      <p class="lead" style="font-size:12px">给这段视频标上当时的生理状态，方便比较轻松和接近乳酸阈时的技术。</p>
+      <div class="chips" id="physioTags">${tags.map(t => `<button data-tag="${esc(t)}" aria-pressed="${cur === t}">${esc(t)}</button>`).join("")}</div>`;
+    box.querySelectorAll("[data-tag]").forEach(b => b.onclick = () => {
+      const tag = b.dataset.tag === "未标注" ? "" : b.dataset.tag;
+      S.physio = Object.assign({}, S.physio || same || {}, { tag, date: day });
+      box.querySelectorAll("[data-tag]").forEach(x => x.setAttribute("aria-pressed", x === b));
+    });
+  }
+  let pendingHrImport = null;
+  function showHrImport(payload, athlete, L) {
+    const box = $("hrImportBox"); if (!box) return;
+    const date = payload.date || todayStr();
+    const prev = athlete && (athlete.wellness || []).find(x => x.date === date);
+    $("hrImportBody").innerHTML = `<p>${esc(athlete ? athlete.name : "还没有运动员档案")}　${esc(date.replace(/-/g, "/"))}</p>
+      <p>时长 ${payload.minutes || "–"} 分钟${payload.hrAvg || (L && L.hrAvg) ? "　平均心率 " + (payload.hrAvg || L.hrAvg) : ""}${payload.hrPeak || (L && L.hrPeak) ? "　最高 " + (payload.hrPeak || L.hrPeak) : ""}${payload.rpe != null ? "　RPE " + payload.rpe : ""}${payload.type ? "　" + esc(payload.type) : ""}</p>
+      ${L && L.trimp != null ? `<p>心率负荷 TRIMP ${L.trimp}${L.srpe != null ? "　主观负荷 " + L.srpe : ""}</p>` : ""}
+      ${prev && prev.hr ? `<p class="lead" style="font-size:13px">这一天已经有心率记录，确认后会覆盖原来的心率负荷。</p>` : ""}
+      ${(L && L.notes || []).map(n => `<p class="lead" style="font-size:13px">${esc(n)}</p>`).join("")}
+      ${athlete ? "" : "<p>请先添加一名运动员，再导入。</p>"}`;
+    box.hidden = false;
+    $("hrImportOk").onclick = async () => { await confirmHrImport(); };
+    $("hrImportCancel").onclick = () => { pendingHrImport = null; box.hidden = true; };
+  }
+  async function confirmHrImport() {
+    const payload = pendingHrImport; if (!payload) { $("hrImportBox").hidden = true; return; }
+    const athletes = (await dbAll("athletes")).sort((a, b) => a.name.localeCompare(b.name, "zh"));
+    const last = localStorage.getItem("cm_lastAthlete");
+    const a = athletes.find(x => x.id === last) || athletes[0];
+    if (!a) { toast("请先添加运动员"); return; }
+    const date = payload.date && /^\d{4}-\d{2}-\d{2}$/.test(payload.date) ? payload.date : todayStr();
+    const prev = (a.wellness || []).find(x => x.date === date) || { date };
+    const L = HRLOAD.sessionLoad({ samples: payload.samples, hrAvg: payload.hrAvg, minutes: payload.minutes, rpe: payload.rpe, type: payload.type }, a);
+    const e = Object.assign({}, prev, { date });
+    if (payload.minutes > 0) e.minutes = payload.minutes;
+    if (payload.rpe != null) e.rpe = payload.rpe;
+    e.hr = { trimp: L.trimp, hrAvg: L.hrAvg || payload.hrAvg, hrPeak: L.hrPeak || payload.hrPeak, zoneMin: L.zoneMin, notes: L.notes, source: payload.source || "shortcut", type: payload.type || "", zoneSource: L.zoneSource };
+    a.wellness = (a.wellness || []).filter(x => x.date !== date).concat([e]).sort((x, y) => x.date < y.date ? -1 : 1);
+    await dbPut("athletes", a);
+    pendingHrImport = null; $("hrImportBox").hidden = true;
+    toast("已写入当天训练心率");
+    await openAthlete(a.id, "profile");
+  }
+  async function bootHrImport() {
+    if (!window.HRLOAD) return;
+    const flagged = /(?:\?|&|#)import_hr(?:=|&|$|\?)/.test(location.search + location.hash);
+    const payload = HRLOAD.parseImportPayload(location.href);
+    if (flagged) { try { history.replaceState(null, "", location.pathname); } catch (e) { /* 忽略 */ } }
+    if (!payload || (!(payload.minutes > 0) && !(payload.hrAvg > 0) && !payload.samples)) {
+      if (flagged) toast("导入参数不完整或无效，没有写入");
+      return;
+    }
+    const athletes = await dbAll("athletes");
+    const last = localStorage.getItem("cm_lastAthlete");
+    const a = athletes.find(x => x.id === last) || athletes[0] || null;
+    pendingHrImport = payload;
+    const L = a ? HRLOAD.sessionLoad({ samples: payload.samples, hrAvg: payload.hrAvg, minutes: payload.minutes, rpe: payload.rpe, type: payload.type }, a) : null;
+    showHrImport(payload, a, L);
   }
 
   // ----- 档案 -----
@@ -1680,7 +1832,10 @@
         <div class="row"><label>出生年份</label><input class="n" type="number" inputmode="numeric" data-f="birthYear" placeholder="如 2008" value="${a.birthYear ?? ""}"></div>
         <div class="row"><label>系统训练年限</label><input class="n" type="number" inputmode="decimal" step="0.5" data-f="trainingYears" value="${a.trainingYears ?? ""}"><span class="unit">年</span></div>
         <div class="row"><label>实测最大心率</label><input class="n" type="number" inputmode="numeric" data-f="hrMax" placeholder="不填按年龄估算" value="${a.hrMax ?? ""}"><span class="unit">次/分</span></div>
+        <div class="row"><label>静息心率</label><input class="n" type="number" inputmode="numeric" data-f="hrRest" placeholder="起床后静卧" value="${a.hrRest ?? ""}"><span class="unit">次/分</span></div>
+        <div class="row"><label>乳酸阈心率</label><input class="n" type="number" inputmode="numeric" data-f="lthr" placeholder="可选，实测或 30 分钟测试" value="${a.lthr ?? ""}"><span class="unit">次/分</span></div>
       </div>
+      ${hrPanelHtml(a)}
       <h3 class="sec">伤病</h3>
       <div class="group">
         <div class="addtest"><select id="injPart">${Object.entries(window.BRAIN ? BRAIN.INJURY_PARTS : {}).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select>
@@ -1712,11 +1867,13 @@
       <button class="danger" id="delAthlete">删除这名运动员</button>`;
     const P = $("p-info");
     P.querySelectorAll("[data-f]").forEach(el => el.onchange = async () => {
-      const f = el.dataset.f, num = ["height_cm", "weight_kg", "pb", "goalTime", "sessionsPerWeek", "birthYear", "trainingYears", "hrMax"].includes(f);
+      const f = el.dataset.f, num = ["height_cm", "weight_kg", "pb", "goalTime", "sessionsPerWeek", "birthYear", "trainingYears", "hrMax", "hrRest", "lthr"].includes(f);
       a[f] = num ? (el.value === "" ? undefined : Number(el.value)) : el.value.trim();
+      if (f === "lthr" && a.lthr) { a.lthrDate = todayStr(); a.lthrMethod = a.lthrMethod || "manual"; }
+      if (f === "lthr" && !a.lthr) { delete a.lthrDate; delete a.lthrMethod; delete a.lthrPace; }
       if (f === "goalDate") a.planStart = todayStr();      // 换了目标：计划从本周重新开始
       if (f === "name" && !a.name) a.name = "未命名";
-      await saveAthlete(); A.C = await computeAthlete(a); await renderBoardOnly(); if (f === "sport") { A.pane = "info"; renderPanes(); } toast("已保存");
+      await saveAthlete(); A.C = await computeAthlete(a); await renderBoardOnly(); if (f === "sport" || f === "hrMax" || f === "hrRest" || f === "lthr") { A.pane = "info"; renderPanes(); } toast("已保存");
     });
     P.querySelectorAll("[data-t]").forEach(el => el.onchange = async () => {
       a.targets = Object.assign({}, a.targets || {}, { [el.dataset.t]: Number(el.value) });
@@ -1735,6 +1892,7 @@
     P.querySelectorAll("[data-inj]").forEach(b => b.onclick = async () => {
       a.injuries = (a.injuries || []).filter((_, i) => i !== Number(b.dataset.inj)); await saveAthlete(); A.C = await computeAthlete(a); renderInfoPane();
     });
+    bindHrPanel(a);
     P.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
       a.tests = (a.tests || []).filter(t => t.id !== b.dataset.del); await saveAthlete(); renderInfoPane();
     });
@@ -2193,7 +2351,8 @@
     let seen = false; try { seen = sessionStorage.getItem("cm_intro") === "1"; sessionStorage.setItem("cm_intro", "1"); } catch (e) { /* 忽略 */ }
     const reveal = () => hero.classList.remove("intro");
     const reduced = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const opening = !seen && !reduced;   // 本次打开第一次：先播实拍开屏，封面直接亮起
+    const importingHr = /(?:\?|&|#)import_hr(?:=|&|$|\?)/.test(location.search + location.hash);
+    const opening = !seen && !reduced && !importingHr;   // 快捷指令导入时跳过开屏，直接确认写入
     if (opening) playOpening(() => { reveal(); playHeroVid(); }); else { playHeroVid(); setTimeout(reveal, 300); }
   }
   // 首页封面视频：离开首页时暂停省电，回到首页再播；不能自动播放时停在静帧
@@ -2290,4 +2449,5 @@
   else window.addEventListener("load", () => setTimeout(cacheOfflinePack, 3000));
   $("bar").hidden = true;
   renderHome(); renderPeople(); renderSports(); renderModelState();
+  bootHrImport();
 })();

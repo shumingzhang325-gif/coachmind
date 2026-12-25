@@ -4,7 +4,7 @@ AI 运动科学教练系统。第一阶段是手机 Web App（GitHub Pages + iPh
 开发者：张书铭（Shuming），运动训练专业。用户界面全部用中文；回复用户也用中文。用户用 iPhone 16 Pro 测试，没有 Mac。
 
 线上地址：https://shumingzhang325-gif.github.io/coachmind/
-当前版本：v2.4（Service Worker 缓存名 coachmind-v23，每次发布都要加 1）
+当前版本：v2.5（Service Worker 缓存名 coachmind-v24，每次发布都要加 1）
 
 ## 文件
 - index.html：全部界面与样式（CSS 在 <style> 里，后面的规则覆盖前面的：依次是基础、皇家黑金、杂志封面风格）
@@ -12,7 +12,7 @@ AI 运动科学教练系统。第一阶段是手机 Web App（GitHub Pages + iPh
 - engine.js：分析算法（头部内嵌 CM_THRESHOLDS 与 CM_CARDS）。源码在 dev/engine_src.js，改源码后把 engine.js 头部（阈值与知识卡）+ engine_src.js 拼回去
 - coach.js：速度模型、七维画像、多学科分析、周期计划（短跑 + 5 个项群计划库 GROUP_PLANS）、每日状态。导出 ymd/parseYmd（本地日期）、LOAD/blockLoad/HIGH（session.js 用）。v2.1 计划：从档案 planStart 固定起点按日期推进；opts.focus 来自 brain.js；按年龄（birthYear）、训练年限（trainingYears）、伤病（injuries: [{part, status: current|history}]）改写内容；adjustDay 按当天打卡降强度；loadCheck 自检急性/慢性负荷比 ≤ 1.3，阶段切换自动“过渡周”。v2.4：诊断卡处方带组次数与出处；drillsFromHits 把纠正练习排进下周课表；cardSections 三段式；调整周按 DELOAD_FACTOR（默认 0.6，经验值）真降量；减量期封顶 2 周、训练量约 70%→50%；跳跃触地按水平分级；测试进步用 SWC 判断（无本队数据不判断）
 - brain.js：大脑（v2.1）：鉴别诊断。observationsFromRecords 把视频（用当前带误差的规则重新判断）、实时捕捉记录转成观察；reason 用 RULES（现象 → 可能原因先验 → 鉴别证据）算出各能力的分数和可信度，输出训练重点、推理链、还不能确定的、需要的测试、安全提醒。教练“不认同”的结论排除
-- hrload.js：心率负荷（v2.1）：心率区间、Edwards TRIMP、读取 TCX/GPX/CSV、sRPE 与心率负荷对照提示。为接入手表准备
+- hrload.js：心率负荷（v2.1，v2.5 个体化）：心率区间（乳酸阈 LTHR → 心率储备 Karvonen → 最大心率百分比）、Edwards TRIMP、30 分钟计时估算 LTHR、读取 TCX/GPX/CSV、快捷指令网址导入、sRPE 与心率负荷对照提示。档案字段 hrRest、lthr、lthrDate、lthrMethod、lthrPace
 - session.js：一分钟备课（v2.3）：build 把计划里的一天按可用时间、器材、直道长度、当天状态排成一堂课（顺序、分时间、压缩、代替方案）；finish/check 教练修改后自检；move/setMin/remove/add 修改；library 本阶段可加的内容；timeline 场边时间线；logSession 结束时写入 RPE 和时长。界面在 app.js 的“一分钟备课”“场边模式”两节；备好的课存在档案 sessions[日期]，条件存在 prepCtx
 - docs/AUDIT.md：审查报告（审查标准、误差随帧率、发现的问题与修复、局限、手表接入路线；v2.2 新增“找错实验”和同行对比；v2.3 新增第九节“一分钟备课”与日期错误）
 - docs/knowledge/：技术纠正练习与训练周期依据（处方数字只取这里有出处的；没有出处写“暂无可靠依据”）
@@ -64,7 +64,7 @@ AI 运动科学教练系统。第一阶段是手机 Web App（GitHub Pages + iPh
 - node test_audit.js（视频分析审查：各帧率误差在估计范围内；正常跑不误报、错误跑能报出；边缘结果；帧率未知时保守）
 - node test_brain.js（大脑：鉴别诊断方向、证据加权、教练意见优先、来源独立性、规则完整）
 - node test_plan.js（计划：周期按日期推进、352 种组合负荷自检、重点进入所有项目、年龄/训练年限/伤病/当天状态）
-- node test_hrload.js（心率：区间、TRIMP、TCX/GPX/CSV、各种不可信情况的提示）
+- node test_hrload.js（心率：区间、TRIMP、TCX/GPX/CSV、各种不可信情况的提示；乳酸阈区间、心率储备、30 分钟测试、快捷指令网址）
 - node test_session.js（一分钟备课：10692 堂自动排课的顺序/时长/热身/不误报、按时间压缩、器材与直道、当天状态、教练改错能报出、场边记录、三个时区的本地日期）
 - node test_fps.js（帧率框默认按文件真实帧率；30 帧视频触地/腾空正确；改成 240 需确认）
 - node test_gap.js（关键点缺口超过 0.1 秒不补线、不识别触地/腾空，报告标出）
@@ -86,7 +86,7 @@ AI 运动科学教练系统。第一阶段是手机 Web App（GitHub Pages + iPh
 - 阈值、参考目标、训练计划是经验模板，界面上已注明“需教练审核”。
 
 ## 待办
-- 手表：做 iPhone 快捷指令，一键把当天训练的心率和时长交给 App（详见 docs/AUDIT.md 第五节）。
+- 手表：快捷指令导入已做（网址参数 + 档案页配置步骤）。真机上还要用 Apple Watch 实测一遍读取健康数据是否顺利。
 - 大脑：规则权重是经验值，用研究一（AI vs 资深教练 Kappa）的结果校准；视频诊断结果要用测力台或高速摄像的真实数据确认误差。
 - 计划还没考虑：多场比赛的赛历、炎热/海拔。（每次课可用时长与器材、教练对单次课的修改：v2.3 一分钟备课已做，修改只影响这一堂课，不回写周计划）
 - 一分钟备课：现在一次只给一名运动员备课；全队一起上课（同一堂课、每人状态不同）还没做。计划模板一天的内容约 2–2.5 小时，按真实可用时间校准 LOAD 表的分钟数。

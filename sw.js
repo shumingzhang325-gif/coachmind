@@ -1,5 +1,5 @@
 /* 离线缓存：首次联网打开后，App、姿态模型和运算库都存在手机里，训练场没网也能用 */
-const CACHE = "coachmind-v23";
+const CACHE = "coachmind-v24";
 // 离线包（模型和运算库，约 19 MB）单独放一个缓存：不进 CORE 的 addAll（弱网下一个大文件失败会让整个安装失败），
 // 由 app.js 在首次打开后后台逐个下载；发版换 CACHE 名时也不删，免得每次重下 19 MB
 const OFFLINE = "coachmind-offline-v1";

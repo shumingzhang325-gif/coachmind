@@ -6,7 +6,7 @@ const L = {}, self = { addEventListener: (t, f) => (L[t] = f), skipWaiting: () =
 const deleted = [];
 const caches = { keys: async () => ["coachmind-v1", "coachmind-offline-v1"], delete: async k => deleted.push(k), open: async () => ({ addAll: async () => {} }) };
 const ctx = new Function("self", "caches", "location", src + "; return { CACHE, CORE, OFFLINE };")(self, caches, { origin: "https://x" });
-chk(ctx.CACHE === "coachmind-v23", "缓存名 coachmind-v23");
+chk(ctx.CACHE === "coachmind-v24", "缓存名 coachmind-v24");
 chk(ctx.CORE.includes("session.js"), "CORE 含 session.js（v2.3 一分钟备课）");
 chk(!ctx.CORE.some(f => /\.(task|wasm|mjs)$|mp4box|vision_wasm/.test(f)), "CORE 里没有模型和运算库");
 chk(ctx.OFFLINE === "coachmind-offline-v1" && app.includes(`caches.open("${ctx.OFFLINE}")`), "app.js 与 sw.js 用同一个离线包缓存名");

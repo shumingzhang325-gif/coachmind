@@ -654,8 +654,14 @@
     if (W.some(w => w.deload)) notes.push(`调整周训练量系数 ${DELOAD_FACTOR} 是经验值（3+1 循环，60% 暂无对照研究），可由教练调整。`);
     const LC = loadCheck(W);
     if (!LC.ok) notes.push(`负荷自检：第 ${LC.ratio.findIndex(v => v > 1.3) + 1} 周的计划负荷是前几周平均的 ${LC.max} 倍，超过 1.3，请教练调整。`);
-    return { weeks: W, phases, focus, sessions, total: weeks, start: ymd(start), group: G, sport, factors: F, notes, load: LC,
+    const out = { weeks: W, phases, focus, sessions, total: weeks, start: ymd(start), group: G, sport, factors: F, notes, load: LC,
       refs: (G ? ["issurin2010", "gabbett2016"] : ["issurin2010", "haugen2019", "rumpf2016", "gabbett2016"]).concat(["bosquet2007", "mujika2003"], weak.length ? ["hopkins2009"] : []) };
+    // 个体心率区间：有氧 / 耐力 / 乳酸阈课给出目标心率；短跑、力量、跳跃等心率跟不上的课不加
+    try {
+      const H = (typeof module !== "undefined" && module.exports) ? require("./hrload.js") : root.HRLOAD;
+      if (H && H.annotatePlan) H.annotatePlan(out, a, today);
+    } catch (e) { /* 心率库未加载时计划仍可用 */ }
+    return out;
   }
 
   const API = { REFS, ELITE, TESTS, DEFAULT_TARGETS, RT, TAU_DEFAULT, xAt, tAt, vmaxFor100, tauFrom30,

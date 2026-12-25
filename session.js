@@ -6,6 +6,7 @@
    参考：同类备课工具（如足球教练用的练习库 + 拖拽排课）省掉的是画图和排版；本模块省掉的是“排”，判断仍由教练做 */
 (function (root) {
   const C = typeof module !== "undefined" && module.exports ? require("./coach.js") : root.COACH;
+  const H = typeof module !== "undefined" && module.exports ? require("./hrload.js") : root.HRLOAD;
   const isF = Number.isFinite;
   const up5 = m => Math.ceil(m / 5) * 5;
   const r5 = m => Math.max(5, Math.round(m / 5) * 5);
@@ -147,7 +148,10 @@
         : /核心/.test(b.t) ? 3
         : first ? 0 : 1;
       if (!addon && !/北欧挺|核心/.test(b.t)) first = false;
-      main.push({ kind, t: b.t, items: b.items.slice(), min, plan: min, rpe, pri, hi: isHigh(b.t), notes: [] });
+      const notes = [];
+      if (b.hrHint) notes.push(b.hrHint);
+      else if (H && H.blockHrNote && o.athlete) { const hint = H.blockHrNote(b.t, b.items, o.athlete); if (hint) notes.push(hint); }
+      main.push({ kind, t: b.t, items: b.items.slice(), min, plan: min, rpe, pri, hi: isHigh(b.t), notes });
     }
     // 器材和场地
     for (const b of main) {
@@ -244,7 +248,10 @@
     const kind = kindOf(blk.t);
     const addon = /^(重点|预防|纠正)：/.test(blk.t);
     const L = addon ? [4, 15] : (C.LOAD[baseOf(blk.t)] || [5, 45]);
-    const b = { kind: kind === "warm" ? "support" : kind, t: blk.t, items: (blk.items || []).slice(), min: r5(L[1]), plan: r5(L[1]), rpe: L[0], pri: 1, hi: isHigh(blk.t), notes: [], added: true };
+    const notes = [];
+    if (blk.hrHint) notes.push(blk.hrHint);
+    else if (H && H.blockHrNote && o && o.athlete) { const hint = H.blockHrNote(blk.t, blk.items, o.athlete); if (hint) notes.push(hint); }
+    const b = { kind: kind === "warm" ? "support" : kind, t: blk.t, items: (blk.items || []).slice(), min: r5(L[1]), plan: r5(L[1]), rpe: L[0], pri: 1, hi: isHigh(blk.t), notes, added: true };
     const rank = PARTS[b.kind].rank;
     let at = S.blocks.findIndex(x => x.kind === "cool");
     if (at < 0) at = S.blocks.length;
