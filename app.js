@@ -81,6 +81,7 @@
   function show(v, push = true) {
     if (v !== "live" && LV.running) stopLive(false);   // 离开实时页面：关摄像头
     if (v !== "side" && typeof stopSide === "function") stopSide();   // 离开场边模式：停计时、释放屏幕常亮
+    if (v !== "fit" && typeof stopFitRest === "function") stopFitRest();
     document.querySelectorAll("section.view").forEach(s => s.classList.toggle("on", s.id === "v-" + v));
     if (push && viewStack[viewStack.length - 1] !== v) viewStack.push(v);
     const m = VIEW_META[v];
@@ -141,7 +142,7 @@
     $("newTitle").textContent = S.sportId ? actionLabel(S) : ACTION_NAME[action] + "分析";
     $("markerField").hidden = action !== "sprint";
     $("fileInfo").innerHTML = ""; $("fpsBox").hidden = true; $("fileInput").value = ""; $("pickBox").hidden = false;
-    await renderAthleteSelect();
+    await renderAthleteSelect(opts.athleteId);
     show("new");
   }
   async function renderAthleteSelect(selectId) {
@@ -258,6 +259,10 @@
     }
     S.fpsReal = fps; S.athleteId = sel; S.athleteName = $("athleteSel").selectedOptions[0].textContent;
     localStorage.setItem("cm_lastAthlete", sel);
+    S.fitAnthro = null;
+    if (window.FITNESS && sel) {
+      dbGet("athletes", sel).then(ath => { if (ath && ath.fitness) S.fitAnthro = ath.fitness.anthro || (ath.fitness.posture && ath.fitness.posture.anthro) || null; }).catch(() => {});
+    }
     S.markerDist = Number($("markerDist").value) || null;
     S.calibPts = []; S.phase = "range";
     enterCalib();
@@ -929,10 +934,27 @@
     }
     $("toPlanBtn").hidden = !S.hits.length || !S.athleteId;
     if (window.FITNESS && S.sportId === "hypertrophy") {
-      const notes = FITNESS.videoFeedback(S.techId, R.summary || {});
+      const notes = FITNESS.videoFeedback(S.techId, R.summary || {}, S.fitAnthro || null);
       const box = document.createElement("div"); box.className = "msg ok";
       box.innerHTML = `<b>增肌动作反馈</b><br>${notes.map(esc).join("<br>")}`;
       $("resNotes").append(box);
+      if (S.pose && S.pose.length) {
+        const set = FITNESS.analyzeSet(S.result && S.result.pose || S.pose, S.fpsReal, { techId: S.techId });
+        S.fitSet = set;
+        const sb = document.createElement("div"); sb.className = "msg ok";
+        const tempo = set.tempoMean ? `${set.tempoMean.ecc_s} / ${set.tempoMean.pause_s} / ${set.tempoMean.con_s} 秒` : "–";
+        sb.innerHTML = `<b>本组自动抓取</b><br>次数 ${set.reps || 0}　节奏（离心/停顿/向心）${esc(tempo)}` +
+          (set.lossPct != null ? `<br>相对速度下降 ${set.lossPct}%　${esc(set.rir && set.rir.label || "")}` : `<br>${esc(set.rir && set.rir.label || "")}`) +
+          `<br><small>${esc(set.vbtNote || "2D 相对速度估算，机位固定时更准")}</small>` +
+          (set.fatigue ? `<br>${esc(set.fatigue.text)}` : "") +
+          (set.notes || []).slice(1).map(n => `<br><small>${esc(n)}</small>`).join("");
+        $("resNotes").append(sb);
+        if (set.ok) {
+          const pb = document.createElement("div"); pb.className = "fit-win"; pb.id = "fitVidWin";
+          pb.innerHTML = `<b>本组已从镜头读出</b><p>可回到增肌闭环「执行」页，对照上次同动作记录看进步。</p>`;
+          $("resNotes").append(pb);
+        }
+      }
     }
   }
 
@@ -1124,6 +1146,21 @@
       physio: S.physio || null,
     };
     await dbPut("analyses", rec);
+    if (window.FITNESS && S.sportId === "hypertrophy" && S.athleteId && S.fitSet && S.fitSet.ok) {
+      try {
+        const ath = await dbGet("athletes", S.athleteId);
+        if (ath) {
+          const fp = FITNESS.sanitizeProfile(ath.fitness || {});
+          const prev = [...(fp.videoSets || [])].reverse().find(v => v.exId === (S.techId || ""));
+          const pack = { date: todayStr(), exId: S.techId || "", name: S.techId || "", reps: S.fitSet.reps, rir: S.fitSet.rir, fatigue: S.fitSet.fatigue, lossPct: S.fitSet.lossPct, items: (S.fitSet.items || []).map(x => ({ concSpeed: x.concSpeed, sway: x.sway, trunk: x.trunk })) };
+          fp.videoSets = (fp.videoSets || []).concat([pack]).slice(-40);
+          ath.fitness = fp;
+          await dbPut("athletes", ath);
+          const win = FITNESS.progressFeedback(prev ? { kg: 0, reps: prev.reps, video: prev } : null, { kg: 0, reps: pack.reps, video: pack });
+          if (win.improved) FIT.win = win.notes.join("；");
+        }
+      } catch (e) { /* 写入失败不影响保存分析 */ }
+    }
     S.savedId = rec.id; S.date = rec.date; S.savedSeries = rec.series; S.coachNote = rec.coachNote;
     $("saveBtn").textContent = "更新"; $("deleteBtn").hidden = false;
     toast("已保存到本机");
@@ -2273,7 +2310,18 @@
   document.addEventListener("visibilitychange", () => { if (document.hidden && LV.running) stopLive(true); });
 
   // ---------------- 健身增肌闭环 ----------------
-  const FIT = { id: null, pane: "profile", busy: false };
+  const FIT = { id: null, pane: "profile", busy: false, draft: {}, restLeft: 0, restTotal: 0, restTick: 0, win: "" };
+  function stopFitRest() { if (FIT.restTick) { clearInterval(FIT.restTick); FIT.restTick = 0; } FIT.restLeft = 0; }
+  function startFitRest(sec) {
+    stopFitRest();
+    FIT.restTotal = Math.max(15, Math.round(sec) || 150);
+    FIT.restLeft = FIT.restTotal;
+    FIT.restTick = setInterval(() => {
+      FIT.restLeft--;
+      const n = $("fitRestN"); if (n) n.textContent = String(Math.max(0, FIT.restLeft));
+      if (FIT.restLeft <= 0) { stopFitRest(); toast("休息结束，可以开始下一组"); const box = $("fitRest"); if (box) box.hidden = true; }
+    }, 1000);
+  }
   function fitProfileOf(a) {
     const F = FITNESS.defaultProfile();
     const src = Object.assign({}, F, a && a.fitness || {});
@@ -2377,15 +2425,20 @@
     const box = $("fitBody");
     if (!a) { box.innerHTML = `<p class="lead">请先添加运动员。</p>`; return; }
     const p = fitProfileOf(a);
-    if (FIT.pane === "profile") renderFitProfile(box, a, p);
-    else if (FIT.pane === "equip") renderFitEquip(box, a, p);
-    else if (FIT.pane === "posture") renderFitPosture(box, a, p);
-    else if (FIT.pane === "plan") renderFitPlan(box, a, p);
-    else renderFitDiet(box, a, p);
+    const trig = FITNESS.scanTriggers(p);
+    const banner = trig.triggered ? `<div class="fit-alert"><b>训练异常提醒</b>${trig.hits.map(h => `<p>${esc(h.text)}</p>`).join("")}<p>已汇总到「档案」，可复制会诊证据包发给教练。</p></div>` : "";
+    const win = FIT.win ? `<div class="fit-win"><b>即时进步</b><p>${esc(FIT.win)}</p></div>` : "";
+    if (FIT.pane === "profile") renderFitProfile(box, a, p, banner + win);
+    else if (FIT.pane === "equip") renderFitEquip(box, a, p, banner + win);
+    else if (FIT.pane === "posture") renderFitPosture(box, a, p, banner + win);
+    else if (FIT.pane === "plan") renderFitPlan(box, a, p, banner + win);
+    else if (FIT.pane === "exec") renderFitExec(box, a, p, banner + win);
+    else if (FIT.pane === "file") renderFitFile(box, a, p, banner + win);
+    else renderFitDiet(box, a, p, banner + win);
   }
-  function renderFitProfile(box, a, p) {
+  function renderFitProfile(box, a, p, head = "") {
     const adapt = FITNESS.adaptOf(p);
-    box.innerHTML = `
+    box.innerHTML = head + `
       <div class="group form">
         <div class="row"><label for="fitH">身高</label><input class="n" id="fitH" type="number" inputmode="decimal" value="${p.height_cm ?? ""}"><span class="unit">cm</span></div>
         <div class="row"><label for="fitW">体重</label><input class="n" id="fitW" type="number" inputmode="decimal" value="${p.weight_kg ?? ""}"><span class="unit">kg</span></div>
@@ -2416,8 +2469,8 @@
       await saveFit(clean); toast("建档已保存"); renderFit();
     };
   }
-  function renderFitEquip(box, a, p) {
-    box.innerHTML = `
+  function renderFitEquip(box, a, p, head = "") {
+    box.innerHTML = head + `
       <p class="fit-note">只勾选这家场馆现在能用的器械。排课表时不会安排未勾选的器械动作。</p>
       <div class="fit-chips" id="fitEq">${FITNESS.EQUIP.map(e => `<button data-k="${e.k}" aria-pressed="${p.equipment.includes(e.k)}">${esc(e.name)}</button>`).join("")}</div>
       <h3 class="sec">器械备忘照片</h3>
@@ -2451,10 +2504,12 @@
     }
     return `头前引 ${m.forwardHeadDeg ?? "–"}°　圆肩倾向 ${m.roundShoulderDeg ?? "–"}°　骨盆 ${m.pelvisHint === "apt" ? "前倾倾向" : m.pelvisHint === "ppt" ? "后倾倾向" : "大致中立"}　膝 ${m.kneeHyper === "notable" ? "超伸倾向" : m.kneeHyper === "mild" ? "接近伸直" : "未见明显超伸"}`;
   }
-  function renderFitPosture(box, a, p) {
+  function renderFitPosture(box, a, p, head = "") {
     const labels = FITNESS.applyManualLabels(p.posture.labels || {}, p.posture.manual || {});
     const corr = FITNESS.correctionsOf(labels);
-    box.innerHTML = `
+    const an = p.anthro || (p.posture && p.posture.anthro);
+    const mech = an && (an.profile || (an.ratios ? FITNESS.mechProfile(an.ratios) : null));
+    box.innerHTML = head + `
       <p class="fit-note">请穿贴身衣物，镜头平视腰腹高度，距离约 2–3 米。可只拍部分视角。2D 照片大约有 ±${FITNESS.TH.photoErrDeg}° 误差，结果只作训练参考，不作医疗诊断。</p>
       <div class="fit-views">${FITNESS.VIEWS.map(v => {
         const rec = (p.posture.views || {})[v.k];
@@ -2466,7 +2521,13 @@
       <h3 class="sec">体态标签（可手动修正）</h3>
       <div class="fit-chips" id="fitLab">${Object.entries(FITNESS.LABELS).map(([k, n]) => `<button data-k="${k}" aria-pressed="${!!labels[k]}">${esc(n)}</button>`).join("")}</div>
       ${corr.anatomy.length ? `<div class="fit-card"><h3>紧张与薄弱（训练参考）</h3><ul>${corr.anatomy.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>
-        <div class="fit-card"><h3>纠正与激活（将写入热身）</h3><ul>${corr.drills.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : `<p class="fit-note">还没有需要纠正的体态标签。拍完照片后会自动给出，也可以手动勾选。</p>`}`;
+        <div class="fit-card"><h3>纠正与激活（将写入热身）</h3><ul>${corr.drills.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : `<p class="fit-note">还没有需要纠正的体态标签。拍完照片后会自动给出，也可以手动勾选。</p>`}
+      ${an && an.ratios ? `<div class="fit-card"><h3>身材力学画像</h3>
+        <p>股骨/躯干 ${an.ratios.femurTorso ?? "–"}　股骨/胫骨 ${an.ratios.femurTibia ?? "–"}　臂长/躯干 ${an.ratios.armTorso ?? "–"}</p>
+        <p>${esc(mech && mech.summary || "")}</p>
+        ${(mech && mech.advice || []).map(x => `<p class="fit-note">${esc(x)}</p>`).join("")}
+        <p class="fit-note">2D 拍照误差边界：投影缩短、站姿旋转、衣物宽松都可能让比例偏差约 5–10%。不需要尺子，也不能当成真实骨长。结果只作训练参考。</p>
+      </div>` : `<p class="fit-note">拍完至少一张能看清肩、髋、膝、踝的照片后，会自动计算骨节比例。</p>`}`;
     FITNESS.VIEWS.forEach(v => {
       const rec = (p.posture.views || {})[v.k], cv = $("fitCv-" + v.k);
       if (rec && rec.thumb) { const im = new Image(); im.onload = () => { cv.width = im.width; cv.height = im.height; cv.getContext("2d").drawImage(im, 0, 0); }; im.src = rec.thumb; }
@@ -2489,18 +2550,20 @@
       const thumbC = document.createElement("canvas");
       drawPosture(thumbC, im, lm, view);
       const thumb = thumbC.toDataURL("image/jpeg", 0.62);
-      p.posture.views = Object.assign({}, p.posture.views, { [view]: { ok: Aview.ok, metrics: Aview.metrics || {}, notes: Aview.notes || [], thumb } });
+      p.posture.views = Object.assign({}, p.posture.views, { [view]: { ok: Aview.ok, metrics: Aview.metrics || {}, notes: Aview.notes || [], thumb, anthro: Aview.anthro || null } });
       const merged = FITNESS.mergePosture(p.posture.views);
       p.posture.labels = merged.labels; p.posture.metrics = merged.metrics; p.posture.notes = merged.notes;
+      p.posture.anthro = merged.anthro || null;
+      p.anthro = merged.anthro || p.anthro;
       await saveFit(p); toast(Aview.ok ? "已完成该视角筛查" : (Aview.notes[0] || "识别失败"));
       FIT.pane = "posture"; renderFit();
     } catch (e) { toast("体态识别失败：" + (e && e.message ? e.message : "请重试")); }
     FIT.busy = false;
   }
-  function renderFitPlan(box, a, p) {
+  function renderFitPlan(box, a, p, head = "") {
     const W = FITNESS.weekPlan(p);
-    if (!W.ok) { box.innerHTML = `<div class="msg"><b>还不能排课</b><br>${W.errors.map(esc).join("<br>")}</div><button class="btn go" id="fitNeedProf" style="width:100%">先去建档</button>`; $("fitNeedProf").onclick = () => { FIT.pane = "profile"; renderFit(); }; return; }
-    box.innerHTML = W.notes.map(n => `<p class="fit-note">${esc(n)}</p>`).join("") + W.days.map(d => `
+    if (!W.ok) { box.innerHTML = `${head}<div class="msg"><b>还不能排课</b><br>${W.errors.map(esc).join("<br>")}</div><button class="btn go" id="fitNeedProf" style="width:100%">先去建档</button>`; $("fitNeedProf").onclick = () => { FIT.pane = "profile"; renderFit(); }; return; }
+    box.innerHTML = head + W.notes.map(n => `<p class="fit-note">${esc(n)}</p>`).join("") + W.days.map(d => `
       <article class="fit-card">
         <h3>${esc(d.day)}　${esc(d.parts)}${d.rest ? "" : "　" + (d.carb === "high" ? "高碳" : d.carb === "low" ? "低碳" : "中碳")}</h3>
         <p>热身激活</p><ul>${(d.warm || []).map(x => `<li>${esc(x)}</li>`).join("")}</ul>
@@ -2509,20 +2572,22 @@
           ${m.alts && m.alts.length ? `<div class="fit-swap"><select data-date="${d.date}" data-from="${m.from}">${m.alts.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join("")}</select><button class="btn sm" data-swap="${d.date}" data-from="${m.from}">替换</button></div>` : ""}
         </div>`).join("")}
       </article>`).join("") +
-      `<button class="btn" id="fitVid" style="width:100%;margin-top:8px">拍摄增肌动作视频</button>`;
+      `<button class="btn go" id="fitGoExec" style="width:100%;margin-top:8px">进入今日执行打卡</button>
+      <button class="btn" id="fitVid" style="width:100%;margin-top:8px">拍摄增肌动作视频</button>`;
     box.querySelectorAll("button[data-swap]").forEach(b => b.onclick = async () => {
       const sel = box.querySelector(`select[data-date="${b.dataset.swap}"][data-from="${b.dataset.from}"]`);
       if (!sel) return;
       const next = FITNESS.swapMove(W, b.dataset.swap, b.dataset.from, sel.value);
       await saveFit(next.profile); toast("已替换动作"); renderFit();
     });
-    $("fitVid").onclick = () => startNew("general", { sportId: "hypertrophy", techId: "squat" });
+    $("fitGoExec").onclick = () => { FIT.pane = "exec"; renderFit(); };
+    $("fitVid").onclick = () => startNew("general", { sportId: "hypertrophy", techId: "squat", athleteId: a.id });
   }
-  function renderFitDiet(box, a, p) {
+  function renderFitDiet(box, a, p, head = "") {
     const W = FITNESS.weekPlan(p);
     const D = FITNESS.dietPlan(p, W);
-    if (!D.ok) { box.innerHTML = `<div class="msg"><b>还不能计算饮食</b><br>${(D.errors || []).map(esc).join("<br>")}</div>`; return; }
-    box.innerHTML = `
+    if (!D.ok) { box.innerHTML = `${head}<div class="msg"><b>还不能计算饮食</b><br>${(D.errors || []).map(esc).join("<br>")}</div>`; return; }
+    box.innerHTML = head + `
       <div class="fit-card"><h3>每日目标</h3>
         <p>基础代谢 ${D.bmr} kcal　维持 ${D.tdee} kcal　目标 ${D.target} kcal　周均 ${D.weekAvg} kcal</p>
         <p>蛋白质 ${D.proteinG} g/天（${D.proteinPerKg} g/kg）</p>
@@ -2534,6 +2599,145 @@
         <p class="fit-note">${esc(d.peri)}</p></div>`).join("")}</div>`;
     $("fitAdj").oninput = () => { $("fitAdjN").textContent = $("fitAdj").value; };
     $("fitAdj").onchange = async () => { p.calorieAdjust = Number($("fitAdj").value); await saveFit(p); renderFit(); };
+  }
+  function schemeReps(m) {
+    const n = parseInt(String(m && m.reps || "8"), 10);
+    return Number.isFinite(n) && n > 0 ? n : 8;
+  }
+  function draftOf(exId, p, move) {
+    if (!FIT.draft[exId]) {
+      const last = FITNESS.lastLoadOf(p, exId);
+      FIT.draft[exId] = { kg: last.kg || 0, reps: last.reps || schemeReps(move), feel: "", parts: [], note: "", openRed: false };
+    }
+    return FIT.draft[exId];
+  }
+  function speechEngine() {
+    try { return window.SpeechRecognition || window.webkitSpeechRecognition || null; } catch (e) { return null; }
+  }
+  function renderFitExec(box, a, p, head = "") {
+    const W = FITNESS.weekPlan(p);
+    if (!W.ok) { box.innerHTML = `${head}<div class="msg"><b>还不能执行</b><br>${W.errors.map(esc).join("<br>")}</div>`; return; }
+    const today = todayStr();
+    const day = W.days.find(d => d.date === today) || W.days.find(d => !d.rest) || W.days[0];
+    const restHtml = `<div class="fit-rest" id="fitRest" ${FIT.restLeft > 0 ? "" : "hidden"}><div>组间休息</div><div class="n" id="fitRestN">${FIT.restLeft || 0}</div>
+      <div class="adj"><button type="button" id="fitRestM">−15 秒</button><button type="button" id="fitRestP">＋15 秒</button><button type="button" id="fitRestSkip">跳过</button></div></div>`;
+    if (!day || day.rest) {
+      box.innerHTML = `${head}${restHtml}<p class="fit-note">今天是休息日。可以做轻松散步或拉伸。</p>`;
+    } else {
+      box.innerHTML = `${head}${restHtml}<p class="fit-note">${esc(day.day)}　${esc(day.parts)}。点 ✓ 即完成本组，重量默认上次记录。大复合动作组间默认 150 秒，小肌群 75 秒。</p>` +
+        (day.main || []).map(m => {
+          const d = draftOf(m.id, p, m);
+          const done = (p.logs || []).filter(x => x.date === today && x.exId === m.id).length;
+          return `<article class="fit-card" data-ex="${m.id}">
+            <h3>${esc(m.name)}</h3>
+            <p>${esc(m.scheme)}　已完成 ${done}/${m.sets} 组</p>
+            <div class="fit-kg"><button type="button" data-kg="${m.id}" data-d="-2.5">−2.5kg</button><span class="n" id="fitKg-${m.id}">${d.kg} kg × ${d.reps || "–"}</span><button type="button" data-kg="${m.id}" data-d="2.5">＋2.5kg</button></div>
+            <div class="fit-do"><button type="button" data-rep="${m.id}" data-d="-1">−1 次</button><button type="button" data-rep="${m.id}" data-d="1">＋1 次</button><button type="button" class="ok" data-done="${m.id}">✓ 完成本组</button></div>
+            <div class="fit-feel">${[["green","绿 · 发力很准"],["yellow","黄 · 一般"],["red","红 · 没感觉或不适"]].map(([k, n]) => `<button type="button" data-feel="${m.id}" data-f="${k}" aria-pressed="${d.feel === k}">${n}</button>`).join("")}</div>
+            <div class="fit-red" id="fitRed-${m.id}" ${d.feel === "red" || d.openRed ? "" : "hidden"}>
+              <div class="fit-chips">${FITNESS.PARTS.map(part => `<button type="button" data-part="${m.id}" data-p="${part}" aria-pressed="${d.parts.includes(part)}">${part}</button>`).join("")}</div>
+              <button type="button" class="fit-voice" data-voice="${m.id}">语音速记</button>
+              <input class="fit-quick" data-quick="${m.id}" placeholder="也可直接打字：80公斤 8次 下背不适" value="${esc(d.note || "")}">
+            </div>
+            <button type="button" class="btn" data-vid="${m.id}" style="width:100%;margin-top:8px">拍这一组视频自动计数</button>
+          </article>`;
+        }).join("");
+    }
+    const bindRest = () => {
+      if ($("fitRestM")) $("fitRestM").onclick = () => { FIT.restLeft = Math.max(0, FIT.restLeft - 15); FIT.restTotal = Math.max(15, FIT.restTotal - 15); if ($("fitRestN")) $("fitRestN").textContent = FIT.restLeft; };
+      if ($("fitRestP")) $("fitRestP").onclick = () => { FIT.restLeft += 15; FIT.restTotal += 15; if ($("fitRest")) $("fitRest").hidden = false; if ($("fitRestN")) $("fitRestN").textContent = FIT.restLeft; if (!FIT.restTick) startFitRest(FIT.restLeft); };
+      if ($("fitRestSkip")) $("fitRestSkip").onclick = () => { stopFitRest(); if ($("fitRest")) $("fitRest").hidden = true; };
+    };
+    bindRest();
+    box.querySelectorAll("[data-kg]").forEach(b => b.onclick = () => {
+      const d = draftOf(b.dataset.kg, p); d.kg = Math.max(0, Math.round((d.kg + Number(b.dataset.d)) * 2) / 2);
+      const el = $("fitKg-" + b.dataset.kg); if (el) el.textContent = `${d.kg} kg × ${d.reps || "–"}`;
+    });
+    box.querySelectorAll("[data-rep]").forEach(b => b.onclick = () => {
+      const d = draftOf(b.dataset.rep, p); d.reps = Math.max(0, (d.reps || 0) + Number(b.dataset.d));
+      const el = $("fitKg-" + b.dataset.rep); if (el) el.textContent = `${d.kg} kg × ${d.reps || "–"}`;
+    });
+    box.querySelectorAll("[data-feel]").forEach(b => b.onclick = () => {
+      const d = draftOf(b.dataset.feel, p); d.feel = b.dataset.f; d.openRed = d.feel === "red";
+      renderFit();
+    });
+    box.querySelectorAll("[data-part]").forEach(b => b.onclick = () => {
+      const d = draftOf(b.dataset.part, p);
+      d.parts = d.parts.includes(b.dataset.p) ? d.parts.filter(x => x !== b.dataset.p) : d.parts.concat([b.dataset.p]);
+      b.setAttribute("aria-pressed", d.parts.includes(b.dataset.p));
+    });
+    const applyText = (exId, text) => {
+      const parsed = FITNESS.parseVoice(text);
+      const d = draftOf(exId, p);
+      if (parsed.kg != null) d.kg = parsed.kg;
+      if (parsed.reps != null) d.reps = parsed.reps;
+      if (parsed.parts.length) d.parts = [...new Set(d.parts.concat(parsed.parts))];
+      if (parsed.feel) d.feel = parsed.feel;
+      d.note = parsed.text; d.openRed = d.feel === "red" || parsed.discomfort;
+    };
+    box.querySelectorAll("[data-quick]").forEach(inp => inp.onchange = () => { applyText(inp.dataset.quick, inp.value); renderFit(); });
+    box.querySelectorAll("[data-voice]").forEach(b => b.onclick = () => {
+      const SR = speechEngine();
+      if (!SR) {
+        const inp = box.querySelector(`[data-quick="${b.dataset.voice}"]`);
+        if (inp) { inp.hidden = false; inp.focus(); }
+        toast("这台设备暂不支持语音，请用下面的快捷文本框");
+        return;
+      }
+      try {
+        const rec = new SR();
+        rec.lang = "zh-CN"; rec.interimResults = false; rec.maxAlternatives = 1;
+        rec.onresult = ev => {
+          const text = ev.results && ev.results[0] && ev.results[0][0] && ev.results[0][0].transcript || "";
+          applyText(b.dataset.voice, text); toast(text ? "已记下：" + text : "没有听清，请再试一次"); renderFit();
+        };
+        rec.onerror = () => { toast("语音没听清，请改用快捷文本框"); const inp = box.querySelector(`[data-quick="${b.dataset.voice}"]`); if (inp) inp.focus(); };
+        rec.start(); toast("请说重量、次数或哪里不适");
+      } catch (e) { toast("语音启动失败，请改用快捷文本框"); }
+    });
+    box.querySelectorAll("[data-done]").forEach(b => b.onclick = async () => {
+      const m = (day.main || []).find(x => x.id === b.dataset.done); if (!m) return;
+      const d = draftOf(m.id, p);
+      const done = (p.logs || []).filter(x => x.date === today && x.exId === m.id).length;
+      const R = FITNESS.applyCheckin(p, { date: today, exId: m.id, name: m.name, set: done + 1, kg: d.kg, reps: d.reps, feel: d.feel, parts: d.parts, note: d.note });
+      if (!R.ok) { toast(R.error || "打卡失败"); return; }
+      FIT.win = (R.progress && R.progress.notes || []).join("；");
+      await saveFit(R.profile);
+      const pref = (p.restPref && p.restPref[m.id]) || m.rest || FITNESS.restSeconds(FITNESS.byEx(m.id));
+      startFitRest(pref);
+      toast("已完成本组");
+      renderFit();
+    });
+    box.querySelectorAll("[data-vid]").forEach(b => b.onclick = () => startNew("general", { sportId: "hypertrophy", techId: b.dataset.vid, athleteId: a.id }));
+  }
+  function renderFitFile(box, a, p, head = "") {
+    const pack = FITNESS.evidencePack(p, a);
+    const trig = pack.triggers;
+    box.innerHTML = `${head}<div class="fit-card"><h3>个人解剖代偿档案</h3>
+      <p>${trig.triggered ? "当前有异常信号，建议把证据包发给真人教练或用于深度排查。" : "目前没有触发停滞、连续标红或关节反复不适。仍可导出档案备查。"}</p>
+      <textarea class="fit-pack" id="fitPack" readonly>${esc(pack.text)}</textarea>
+      <button class="btn go" id="fitCopy" style="width:100%;margin-top:8px">一键复制会诊证据包</button>
+    </div>
+    <h3 class="sec">验证实验结论</h3>
+    <p class="fit-note">例如：改相扑硬拉两周后下背不适是否下降。只记训练观察，不作医疗结论。</p>
+    <input class="fit-quick" id="fitExp" placeholder="写下这次验证看到了什么">
+    <button class="btn" id="fitExpSave" style="width:100%;margin-top:8px">记下结论</button>
+    ${(p.experiments || []).slice().reverse().map(x => `<p class="fit-note">${esc(x.date)}　${esc(x.text)}</p>`).join("")}`;
+    $("fitCopy").onclick = async () => {
+      const text = pack.text;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(text);
+        else { $("fitPack").focus(); $("fitPack").select(); document.execCommand("copy"); }
+        toast("证据包已复制");
+      } catch (e) {
+        try { $("fitPack").focus(); $("fitPack").select(); document.execCommand("copy"); toast("证据包已复制"); }
+        catch (e2) { toast("请长按文本手动复制"); }
+      }
+    };
+    $("fitExpSave").onclick = async () => {
+      const next = FITNESS.addExperiment(p, $("fitExp").value);
+      await saveFit(next); toast("已记下验证结论"); renderFit();
+    };
   }
   $("fitAthlete").onchange = async () => {
     if ($("fitAthlete").value === "__new") {

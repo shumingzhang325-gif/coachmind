@@ -844,8 +844,31 @@ details.kb-p[open] { border-color: rgba(201,164,92,0.5); }
 .fit-diet .mac span { display: block; color: var(--muted); font-size: 11px; }
 .fit-kcal { display: flex; align-items: center; gap: 10px; }
 .fit-kcal input { flex: 1; min-width: 0; }
+.fit-alert { background: var(--red-soft); border: 1px solid rgba(208,103,76,0.45); border-radius: 14px; padding: 12px 14px; margin: 0 0 12px; }
+.fit-alert b { color: var(--red); }
+.fit-alert p { margin: 6px 0 0; font-size: 14px; overflow-wrap: anywhere; }
+.fit-kg { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.fit-kg .n { font-size: 22px; min-width: 4.5em; }
+.fit-kg button, .fit-do button { min-height: 44px; border-radius: 10px; border: 1px solid var(--rule); background: transparent; padding: 0 12px; }
+.fit-do { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.fit-do .ok { flex: 1; background: var(--ink); color: var(--bg); border-color: var(--ink); font-weight: 600; }
+.fit-feel { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 8px; }
+.fit-feel button { min-height: 48px; border-radius: 12px; border: 1px solid var(--rule); background: transparent; font-size: 14px; }
+.fit-feel button[data-f="green"][aria-pressed="true"] { background: #1d3a24; border-color: #3d8f55; }
+.fit-feel button[data-f="yellow"][aria-pressed="true"] { background: #3a3014; border-color: #c9a227; }
+.fit-feel button[data-f="red"][aria-pressed="true"] { background: var(--red-soft); border-color: var(--red); }
+.fit-voice { width: 100%; min-height: 52px; margin-top: 8px; border-radius: 12px; border: 1px solid var(--rule); background: var(--sunk); font-size: 16px; }
+.fit-quick { width: 100%; min-height: 44px; margin-top: 8px; border: 0; border-radius: 10px; background: var(--sunk); padding: 0 12px; }
+.fit-rest { background: var(--surface); border-radius: 16px; padding: 14px 16px; margin: 0 0 12px; text-align: center; }
+.fit-rest .n { font-size: 40px; line-height: 1.1; }
+.fit-rest .adj { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 8px; }
+.fit-rest .adj button { min-height: 44px; min-width: 64px; border-radius: 10px; border: 1px solid var(--rule); background: transparent; }
+.fit-win { background: var(--gold-soft); border: 1px solid rgba(201,164,92,0.4); border-radius: 14px; padding: 12px 14px; margin: 0 0 12px; }
+.fit-win b { color: var(--gold-hi); }
+.fit-pack { width: 100%; min-height: 160px; border: 0; border-radius: 12px; background: var(--sunk); padding: 12px; font-size: 13px; line-height: 1.5; }
 @media (max-width: 380px) {
   .fit-diet .mac { grid-template-columns: 1fr 1fr; }
+  .fit-feel { grid-template-columns: 1fr; }
   .row label { font-size: 15px; }
 }
 
@@ -1059,7 +1082,7 @@ details.kb-p[open] { border-color: rgba(201,164,92,0.5); }
 <!-- 健身增肌闭环 -->
 <section class="view fit-wrap" id="v-fit">
   <h2 class="big">健身增肌</h2>
-  <p class="lead">建档、器械、四面体态、周课表和碳循环饮食连在一起。组次数与热量为经验模板，需教练审核。</p>
+  <p class="lead">建档、器械、四面体态、骨节比例、课表执行和碳循环饮食连在一起。组次数与热量为经验模板，需教练审核。</p>
   <div class="group">
     <div class="row"><label for="fitAthlete">运动员</label><select id="fitAthlete"></select></div>
   </div>
@@ -1068,7 +1091,9 @@ details.kb-p[open] { border-color: rgba(201,164,92,0.5); }
     <button data-p="equip" aria-pressed="false">器械</button>
     <button data-p="posture" aria-pressed="false">体态</button>
     <button data-p="plan" aria-pressed="false">课表</button>
+    <button data-p="exec" aria-pressed="false">执行</button>
     <button data-p="diet" aria-pressed="false">饮食</button>
+    <button data-p="file" aria-pressed="false">档案</button>
   </div>
   <div id="fitBody"></div>
   <input type="file" id="fitFile" accept="image/*" hidden>

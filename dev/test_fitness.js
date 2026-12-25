@@ -172,5 +172,158 @@ console.log("\n边界与无效输入");
   } else check(false, "课表应提供可替换动作");
 }
 
+function standLm(opt = {}) {
+  const lm = blankLm();
+  const femur = opt.femur || 100, torso = opt.torso || 110, tibia = opt.tibia || 100, arm = opt.arm || 140;
+  put(lm, 11, 120, 80); put(lm, 12, 220, 80);
+  put(lm, 13, 110, 80 + arm * 0.5); put(lm, 14, 230, 80 + arm * 0.5);
+  put(lm, 15, 108, 80 + arm); put(lm, 16, 232, 80 + arm);
+  put(lm, 23, 140, 80 + torso); put(lm, 24, 200, 80 + torso);
+  put(lm, 25, 145, 80 + torso + femur); put(lm, 26, 195, 80 + torso + femur);
+  put(lm, 27, 148, 80 + torso + femur + tibia); put(lm, 28, 192, 80 + torso + femur + tibia);
+  put(lm, 0, 170, 40);
+  return lm;
+}
+function squatSeq(nReps, fps, opt = {}) {
+  const pose = [];
+  const period = Math.round(fps * 2.4);
+  const pad = () => {
+    const lm = blankLm();
+    put(lm, 11, 150, 88); put(lm, 12, 190, 88);
+    put(lm, 23, 155, 200); put(lm, 24, 185, 200);
+    put(lm, 25, 162, 280); put(lm, 26, 178, 280);
+    put(lm, 27, 160, 370); put(lm, 28, 180, 370);
+    pose.push(lm);
+  };
+  for (let i = 0; i < 8; i++) pad();
+  for (let r = 0; r < nReps; r++) {
+    const slow = opt.slowLast && r >= nReps - 2 ? 1.5 : 1;
+    const P = Math.round(period * slow);
+    for (let i = 0; i < P; i++) {
+      const t = i / P;
+      const phase = t < 0.45 ? t / 0.45 : t < 0.55 ? 1 : 1 - (t - 0.55) / 0.45;
+      const hipY = 200 + 70 * phase;
+      const trunk = 8 + (opt.trunkLast && r === nReps - 1 ? 28 : 16) * phase;
+      const sway = (opt.swayLast && r === nReps - 1 ? 20 : 5) * Math.sin(t * Math.PI);
+      const lm = blankLm();
+      put(lm, 11, 150, 80 + trunk); put(lm, 12, 190, 80 + trunk);
+      put(lm, 23, 155 + sway, hipY); put(lm, 24, 185 + sway, hipY);
+      put(lm, 25, 162 + sway, hipY + 80); put(lm, 26, 178 + sway, hipY + 80);
+      put(lm, 27, 160 + sway, hipY + 170); put(lm, 28, 180 + sway, hipY + 170);
+      pose.push(lm);
+    }
+  }
+  for (let i = 0; i < 8; i++) pad();
+  if (opt.noise) pose.forEach((lm, i) => { lm[23][1] += ((i % 3) - 1) * opt.noise; });
+  return pose;
+}
+
+console.log("\n骨节比例与动态动作建议");
+{
+  const long = F.anthroFromLm(standLm({ femur: 120, torso: 100, tibia: 100, arm: 100 }), "left");
+  check(long.ok && long.ratios.femurTorso > 1.1 && long.ratios.armTorso < 1.1, `长股骨短臂比例 ${long.ratios.femurTorso}/${long.ratios.armTorso}`);
+  const mech = F.mechProfile(long.ratios);
+  check(mech.longFemur && mech.shortArms && mech.longLegs, `画像 ${mech.summary}`);
+  const sq = F.variantAdvice(mech, "squat");
+  check(sq && sq.prefer === "frontSquat" && /脚跟|宽站|前蹲/.test(sq.reason + sq.cue), "长股骨深蹲建议前蹲或垫脚跟");
+  const dl = F.variantAdvice(mech, "deadlift");
+  check(dl && dl.prefer === "sumo" && /相扑|六角|架上/.test(dl.reason), "长腿短臂硬拉建议相扑/六角杠/架上拉");
+  const arms = F.mechProfile({ femurTorso: 0.9, femurTibia: 1.0, armTorso: 1.4 });
+  const bp = F.variantAdvice(arms, "bench");
+  check(arms.longArms && bp && bp.prefer === "dbBench" && /肩前|握距|哑铃/.test(bp.reason + bp.cue), "长臂卧推建议哑铃或收握距");
+  const ang = F.dynamicAngles({ profile: mech }, "squat");
+  check(ang.trunkLeanMax === F.TH.squatLeanLongFemur && ang.trunkLeanMax > F.TH.squatLeanDefault, `长股骨躯干前倾上限放宽到 ${ang.trunkLeanMax}°`);
+  const fb = F.videoFeedback("squat", { trunk_lean_max_deg: 50, knee_min_deg: 90 }, { profile: mech, ratios: long.ratios });
+  check(fb.some(n => /放宽|容忍/.test(n)) && !fb.some(n => /超过当前个体化上限/.test(n)), "长股骨 50° 前倾不误报躯干太前倾");
+  const fb2 = F.videoFeedback("squat", { trunk_lean_max_deg: 50, knee_min_deg: 90 }, null);
+  check(fb2.some(n => /超过当前个体化上限|躯干前倾/.test(n)), "普通比例 50° 前倾仍提示");
+  const merged = F.mergeAnthro({ left: { ok: true, metrics: long.ratios, anthro: long } });
+  check(merged && merged.profile && merged.notes.some(n => /2D/.test(n)), "合并比例带 2D 误差说明");
+  const bad = F.anthroFromLm([], "front");
+  check(!bad.ok, "没有关键点时不编造骨节比例");
+  const p = base({ anthro: { ratios: long.ratios, profile: mech } });
+  const W = F.weekPlan(p, today);
+  const squat = W.days.flatMap(d => d.main).find(m => m.from === "squat");
+  check(squat && (squat.id === "frontSquat" || /前倾|脚跟|前蹲/.test(squat.cue + (squat.reason || ""))), `课表深蹲个体化：${squat && squat.name}`);
+  check(W.notes.some(n => /身材力学画像/.test(n)), "课表写出身材力学画像");
+}
+
+console.log("\n镜头抓组：计数 / Tempo / RIR / 疲劳");
+{
+  const pose = squatSeq(5, 30, { slowLast: true, trunkLast: true, swayLast: true, noise: 0.6 });
+  const S = F.analyzeSet(pose, 30, { techId: "squat" });
+  check(S.ok && S.reps === 5, `合成深蹲数出 ${S.reps} 次`);
+  check(S.tempoMean && S.tempoMean.ecc_s > 0.3 && S.tempoMean.con_s > 0.3, `平均节奏 ${S.tempoMean && S.tempoMean.ecc_s}/${S.tempoMean.pause_s}/${S.tempoMean.con_s}`);
+  check(S.items[0].romRel === 1 && S.items.every(x => x.romRel > 0.7), "相对行程以第 1 次为基准");
+  check(S.lossPct >= 25 && /1–2|0–1/.test(S.rir.rir), `后程减速 ${S.lossPct}% → RIR ${S.rir.rir}`);
+  check(S.vbtNote.includes("机位固定"), "RIR 注明 2D 相对速度、机位固定更准");
+  check(S.fatigue && S.fatigue.flagged, `首尾疲劳代偿：${S.fatigue && S.fatigue.text}`);
+  const jitter = [];
+  for (let i = 0; i < 90; i++) {
+    const lm = blankLm();
+    put(lm, 11, 150, 90); put(lm, 12, 190, 90);
+    put(lm, 23, 155 + (i % 3) - 1, 200); put(lm, 24, 185, 200);
+    put(lm, 25, 162, 280); put(lm, 26, 178, 280);
+    put(lm, 27, 160, 370); put(lm, 28, 180, 370);
+    jitter.push(lm);
+  }
+  check(F.analyzeSet(jitter, 30, { techId: "squat" }).reps === 0, "站立抖动不误计次数");
+  check(!F.analyzeSet([], 30).ok && !F.analyzeSet(null, 0).ok, "空视频与无效帧率不崩溃");
+  const few = F.analyzeSet(squatSeq(2, 30), 30, { techId: "squat" });
+  check(few.reps === 2 && few.notes.some(n => /不足 4 次/.test(n)), "不足 4 次仍计数并提示 RIR 仅供参考");
+  const unk = F.analyzeSet(squatSeq(4, 30), 0, { techId: "squat" });
+  check(unk.fps === 30 && unk.reps === 4, "帧率缺失时按 30 fps 保守计算");
+  check(F.restSeconds(F.byEx("squat")) === 150 && F.restSeconds(F.byEx("curl")) === 75, "复合动作休息 150 秒，小肌群 75 秒");
+}
+
+console.log("\n语音解析、打卡与进步");
+{
+  const v = F.parseVoice("深蹲八十公斤 8次 下背疼");
+  check(v.kg === 80 && v.reps === 8 && v.parts.includes("下背") && v.feel === "red", `语音解析 ${JSON.stringify(v)}`);
+  const v2 = F.parseVoice("60kg 10次 感觉很准");
+  check(v2.kg === 60 && v2.reps === 10 && v2.feel === "green", "阿拉伯数字与积极体感");
+  const empty = F.parseVoice("");
+  check(empty.kg == null && empty.reps == null && !empty.parts.length, "空语音不编造重量次数");
+  const junk = F.parseVoice("今天天气不错");
+  check(junk.kg == null && !junk.discomfort, "无关句子不误判不适");
+  let p = base();
+  let R = F.applyCheckin(p, { date: "2026-10-01", exId: "squat", name: "杠铃深蹲", kg: 60, reps: 8, feel: "green" }, today);
+  check(R.ok && R.profile.lastLoads.squat.kg === 60, "一键打卡写入上次重量");
+  R = F.applyCheckin(R.profile, { date: "2026-10-03", exId: "squat", name: "杠铃深蹲", kg: 60, reps: 10, feel: "green" }, today);
+  check(R.progress.notes.some(n => /次数|容量|新高/.test(n)), `进步反馈：${R.progress.notes.join("；")}`);
+  const last = F.lastLoadOf(R.profile, "squat");
+  check(last.kg === 60 && last.reps === 10, "默认预填上次重量与次数");
+  const bad = F.applyCheckin(p, { date: "2026-10-01" }, today);
+  check(!bad.ok, "缺少动作时打卡失败");
+}
+
+console.log("\n异常触发器与证据包");
+{
+  let p = base({
+    posture: { labels: { roundedShoulder: "notable" }, views: {}, metrics: {}, manual: {} },
+    anthro: { ratios: { femurTorso: 1.12, femurTibia: 1.16, armTorso: 1.02 }, profile: F.mechProfile({ femurTorso: 1.12, femurTibia: 1.16, armTorso: 1.02 }) },
+  });
+  ["2026-10-01", "2026-10-03", "2026-10-05"].forEach(date => {
+    p = F.applyCheckin(p, { date, exId: "squat", name: "杠铃深蹲", kg: 80, reps: 8, feel: "yellow" }, today).profile;
+  });
+  let T = F.scanTriggers(p);
+  check(T.triggered && T.hits.some(h => h.type === "plateau"), "连续 3 次同重量同次数触发停滞");
+  p = F.applyCheckin(p, { date: "2026-10-06", exId: "bench", name: "杠铃卧推", kg: 50, reps: 8, feel: "red", parts: ["肩前"] }, today).profile;
+  p = F.applyCheckin(p, { date: "2026-10-08", exId: "bench", name: "杠铃卧推", kg: 50, reps: 8, feel: "red", parts: ["肩前"] }, today).profile;
+  T = F.scanTriggers(p);
+  check(T.hits.some(h => h.type === "red") && T.hits.some(h => h.type === "joint"), "连续标红与同一关节反复不适都能触发");
+  const athlete = { wellness: [{ date: "2026-10-08", hr: { trimp: 42, hrAvg: 128 } }] };
+  const pack = F.evidencePack(p, athlete, today);
+  check(/会诊证据包/.test(pack.text) && /骨节比例/.test(pack.text) && /肩前/.test(pack.text) && /TRIMP 42/.test(pack.text), "证据包汇总姿态、比例、打卡与心率");
+  check(pack.date === "2026-10-01" || /^\d{4}-\d{2}-\d{2}$/.test(pack.date), "证据包日期走本地 ymd");
+  p = F.addExperiment(p, "改相扑硬拉两周后下背不适下降", today);
+  const pack2 = F.evidencePack(p, athlete, today);
+  check(/相扑硬拉/.test(pack2.text), "验证实验结论写入证据包");
+  const clean = F.scanTriggers(base());
+  check(!clean.triggered, "没有记录时不误报异常");
+  const junk = F.sanitizeProfile({ logs: [{ date: "bad", kg: 9 }, { date: "2026-10-01", exId: "squat", kg: 9999, reps: -3, parts: ["耳朵"] }], experiments: [{ text: "" }] });
+  check(junk.logs.length === 1 && junk.logs[0].kg === 500 && junk.logs[0].parts.length === 0, "异常打卡被夹紧，无效日期丢弃");
+}
+
 console.log(fail ? `\n${fail} 项失败 ✗` : "\n全部通过 ✓");
 process.exit(fail ? 1 : 0);

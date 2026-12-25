@@ -6,7 +6,7 @@ const L = {}, self = { addEventListener: (t, f) => (L[t] = f), skipWaiting: () =
 const deleted = [];
 const caches = { keys: async () => ["coachmind-v1", "coachmind-offline-v1"], delete: async k => deleted.push(k), open: async () => ({ addAll: async () => {} }) };
 const ctx = new Function("self", "caches", "location", src + "; return { CACHE, CORE, OFFLINE };")(self, caches, { origin: "https://x" });
-chk(ctx.CACHE === "coachmind-v25", "缓存名 coachmind-v25");
+chk(ctx.CACHE === "coachmind-v26", "缓存名 coachmind-v26");
 chk(ctx.CORE.includes("session.js"), "CORE 含 session.js（v2.3 一分钟备课）");
 chk(ctx.CORE.includes("fitness.js"), "CORE 含 fitness.js（健身增肌闭环）");
 chk(!ctx.CORE.some(f => /\.(task|wasm|mjs)$|mp4box|vision_wasm/.test(f)), "CORE 里没有模型和运算库");
