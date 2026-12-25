@@ -766,6 +766,28 @@ details.kb-p[open] { border-color: rgba(201,164,92,0.5); }
 .pba button { flex: 1; min-height: 44px; border: 1px solid var(--rule); background: transparent; color: var(--muted); border-radius: 4px; font-size: 13px; letter-spacing: 0.08em; }
 .prep .addtest { grid-template-columns: 1fr auto; }
 .day .dprep { display: block; margin-top: 8px; border: 1px solid var(--rule); background: transparent; color: var(--muted); border-radius: 4px; font-size: 13px; letter-spacing: 0.08em; padding: 10px 0; min-height: 44px; width: 100%; }
+/* ================= 个体心率域、乳酸阈标定、快捷指令导入 ================= */
+.hr-panel { background: var(--surface); border-radius: 18px; padding: 16px 18px; border-top: 1px solid var(--gold); margin: 8px 0 16px; }
+.hr-panel h3 { margin: 0 0 8px; font-size: 16px; }
+.hr-panel .btn { margin-bottom: 14px; }
+.hr-panel h3.sec { margin-top: 8px; }
+.hr-src { font-size: 12px; letter-spacing: 0.12em; color: var(--gold); margin: 0 0 10px; }
+.hr-zones { list-style: none; margin: 0; padding: 0; }
+.hr-zones li { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 10px 0; border-top: 1px solid var(--rule); font-size: 15px; }
+.hr-zones b { font-family: var(--num); font-weight: 400; font-size: 20px; }
+.hr-zones small { color: var(--muted); font-size: 12px; }
+.hr-panel input, .hr-panel input[type=file] { color: var(--ink); font-size: 16px; }
+.hr-panel input[type=file] { min-height: 44px; width: 100%; }
+.hr-guide { font-size: 14px; color: var(--muted); line-height: 1.65; }
+.hr-guide ol { margin: 8px 0 12px; padding-left: 1.2em; }
+.hr-import { position: fixed; inset: 0; z-index: 80; background: rgba(0,0,0,0.72); display: grid; place-items: end center; padding: 20px; }
+.hr-import[hidden] { display: none !important; }
+.hr-import-card { width: min(520px, 100%); background: var(--surface); border-radius: 18px 18px 8px 8px; padding: 20px 18px calc(18px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--gold); }
+.hr-import-card h2 { font-family: var(--serif); font-size: 24px; margin: 0 0 8px; }
+.hr-import-card p { margin: 0 0 10px; }
+.physio-box { margin: 12px 0; }
+.physio-box .chips { margin-top: 8px; }
+.bk .hrhint, .hrhint { display: block; margin-top: 4px; font-size: 12px; color: var(--gold-hi); }
 .side { min-height: calc(100vh - 120px); display: flex; flex-direction: column; }
 .side-top { display: flex; justify-content: space-between; font-family: var(--num); color: var(--muted); font-size: 14px; }
 .side-prog { height: 1px; background: var(--rule); margin-top: 10px; position: relative; }
@@ -1057,6 +1079,8 @@ details.kb-p[open] { border-color: rgba(201,164,92,0.5); }
       <h3 class="sec">诊断</h3>
       <div id="cards"></div>
       <button class="btn" id="toPlanBtn" style="width:100%;margin-top:4px" hidden>把诊断重点加入训练计划</button>
+      <h3 class="sec">生理状态</h3>
+      <div class="physio-box" id="physioBox"></div>
       <h3 class="sec">教练备注</h3>
       <textarea class="note" id="coachNote" placeholder="现场观察、处理意见"></textarea>
       <button class="danger" id="deleteBtn" hidden>删除这条记录</button>
@@ -1066,6 +1090,14 @@ details.kb-p[open] { border-color: rgba(201,164,92,0.5); }
 </section>
 </main>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="hr-import" id="hrImportBox" hidden>
+  <div class="hr-import-card" role="dialog" aria-labelledby="hrImportTitle">
+    <h2 id="hrImportTitle">导入这次训练？</h2>
+    <div id="hrImportBody"></div>
+    <button class="btn go" id="hrImportOk" style="width:100%;margin-top:8px">确认写入档案</button>
+    <button class="btn quiet" id="hrImportCancel" style="width:100%;margin-top:8px">取消</button>
+  </div>
+</div>
 <div id="resTitle" hidden></div><div id="resMeta" hidden></div>
 <script src="engine.js"></script>
 <script src="coach.js"></script>
