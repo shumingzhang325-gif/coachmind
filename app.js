@@ -2504,40 +2504,135 @@
     }
     return `头前引 ${m.forwardHeadDeg ?? "–"}°　圆肩倾向 ${m.roundShoulderDeg ?? "–"}°　骨盆 ${m.pelvisHint === "apt" ? "前倾倾向" : m.pelvisHint === "ppt" ? "后倾倾向" : "大致中立"}　膝 ${m.kneeHyper === "notable" ? "超伸倾向" : m.kneeHyper === "mild" ? "接近伸直" : "未见明显超伸"}`;
   }
+  function scanGuide(step) {
+    const fig = {
+      stand: `<svg viewBox="0 0 72 88" aria-hidden="true"><circle cx="36" cy="14" r="8" fill="none" stroke="#C9A45C" stroke-width="2"/><path d="M36 22v28M22 34h28M36 50l-10 26M36 50l10 26" fill="none" stroke="#EEE7D8" stroke-width="2"/><path d="M18 44c8-10 28-10 36 0" fill="none" stroke="#C9A45C" stroke-width="1.5"/></svg>`,
+      ohs: `<svg viewBox="0 0 72 88" aria-hidden="true"><circle cx="36" cy="16" r="7" fill="none" stroke="#C9A45C" stroke-width="2"/><path d="M36 23v18M20 18l16 10 16-10M36 41l-12 16h24L36 41M24 57l-4 20M48 57l4 20" fill="none" stroke="#EEE7D8" stroke-width="2"/></svg>`,
+      shoulder: `<svg viewBox="0 0 72 88" aria-hidden="true"><circle cx="30" cy="16" r="7" fill="none" stroke="#C9A45C" stroke-width="2"/><path d="M30 23v30M30 30l16-18M30 53l-8 24M30 53l10 24" fill="none" stroke="#EEE7D8" stroke-width="2"/></svg>`,
+      hinge: `<svg viewBox="0 0 72 88" aria-hidden="true"><circle cx="22" cy="28" r="7" fill="none" stroke="#C9A45C" stroke-width="2"/><path d="M28 32l22 10M50 42v28M50 42l-8 28M28 32l-6 36" fill="none" stroke="#EEE7D8" stroke-width="2"/></svg>`,
+    };
+    return fig[step] || fig.stand;
+  }
   function renderFitPosture(box, a, p, head = "") {
     const labels = FITNESS.applyManualLabels(p.posture.labels || {}, p.posture.manual || {});
     const corr = FITNESS.correctionsOf(labels);
     const an = p.anthro || (p.posture && p.posture.anthro);
     const mech = an && (an.profile || (an.ratios ? FITNESS.mechProfile(an.ratios) : null));
+    const limits = FITNESS.limitsOf(p);
+    const scan = p.scan || {};
     box.innerHTML = head + `
-      <p class="fit-note">请穿贴身衣物，镜头平视腰腹高度，距离约 2–3 米。可只拍部分视角。2D 照片大约有 ±${FITNESS.TH.photoErrDeg}° 误差，结果只作训练参考，不作医疗诊断。</p>
+      <p class="fit-note">主流程是引导式视频动作扫描。请穿贴身衣物，全身入镜。可现场录像或上传测试视频。2D 视频大约有 ±${FITNESS.TH.scanErrDeg}° 误差，结果只作训练参考，不作医疗诊断。</p>
+      <div class="fit-scan">${FITNESS.SCAN_STEPS.map((s, i) => {
+        const rec = (scan.steps || {})[s.k];
+        return `<article class="fit-step"><div class="hd"><b>步骤 ${i + 1}　${esc(s.name)}</b><span class="st">${rec && rec.ok ? "已完成" : "待测"}</span></div>
+          <div class="fit-guide">${scanGuide(s.k)}<p>${esc(s.hint)}</p></div>
+          <div class="btns"><button type="button" data-scan="${s.k}" data-src="cam">现场录像</button><button type="button" data-scan="${s.k}" data-src="file">上传视频</button></div>
+          <p class="fit-note">${rec && rec.notes && rec.notes[0] ? esc(rec.notes.filter(n => !/误差/.test(n))[0] || rec.notes[0]) : "尚未扫描"}</p></article>`;
+      }).join("")}</div>
+      <h3 class="sec">解剖结构受限清单（可手动微调）</h3>
+      <div class="fit-limits" id="fitLim">${Object.entries(FITNESS.LIMITS).map(([k, n]) => `<button data-k="${k}" aria-pressed="${!!(limits[k] && limits[k] !== "ok")}">${esc(n)}${limits[k] === "mild" ? " · 边缘" : limits[k] ? " · 提示" : ""}</button>`).join("")}</div>
+      <p class="fit-note">勾选表示当前按该受限安排课表。可关掉误报，或手动打开现场看到的受限。2D 视频筛查不能代替康复评估。</p>
+      ${corr.anatomy.length ? `<div class="fit-card"><h3>紧张与薄弱（训练参考）</h3><ul>${corr.anatomy.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>
+        <div class="fit-card"><h3>纠正与激活（将写入热身）</h3><ul>${corr.drills.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
+      ${an && an.ratios ? `<div class="fit-card"><h3>身材力学画像</h3>
+        <p>股骨/躯干 ${an.ratios.femurTorso ?? "–"}　股骨/胫骨 ${an.ratios.femurTibia ?? "–"}　臂长/躯干 ${an.ratios.armTorso ?? "–"}</p>
+        <p>${esc(mech && mech.summary || "")}</p>
+        ${(mech && mech.advice || []).map(x => `<p class="fit-note">${esc(x)}</p>`).join("")}
+        <p class="fit-note">2D 拍照误差边界：投影缩短、站姿旋转、衣物宽松都可能让比例偏差约 5–10%。不需要尺子，也不能当成真实骨长。结果只作训练参考。</p>
+      </div>` : `<p class="fit-note">完成站姿扫描或拍一张能看清肩、髋、膝、踝的照片后，会自动计算骨节比例。</p>`}
+      <h3 class="sec">体态标签（可手动修正）</h3>
+      <div class="fit-chips" id="fitLab">${Object.entries(FITNESS.LABELS).map(([k, n]) => `<button data-k="${k}" aria-pressed="${!!labels[k]}">${esc(n)}</button>`).join("")}</div>
+      <details class="fit-static"><summary>备用：四面静态拍照</summary>
+      <p class="fit-note">视频不方便时，仍可按正面、背面、左侧面、右侧面拍照。2D 照片大约有 ±${FITNESS.TH.photoErrDeg}° 误差。</p>
       <div class="fit-views">${FITNESS.VIEWS.map(v => {
         const rec = (p.posture.views || {})[v.k];
         return `<div class="fit-view"><div class="nm">${v.name}</div><canvas id="fitCv-${v.k}" width="240" height="320"></canvas>
           <div class="btns"><label>拍摄<input type="file" accept="image/*" capture="environment" data-v="${v.k}" hidden></label>
           <label>相册<input type="file" accept="image/*" data-v="${v.k}" hidden></label></div>
           <p class="fit-note">${rec && rec.ok ? esc(metricLine(v.k, rec.metrics)) : rec && rec.notes ? esc(rec.notes[0]) : "尚未拍摄"}</p></div>`;
-      }).join("")}</div>
-      <h3 class="sec">体态标签（可手动修正）</h3>
-      <div class="fit-chips" id="fitLab">${Object.entries(FITNESS.LABELS).map(([k, n]) => `<button data-k="${k}" aria-pressed="${!!labels[k]}">${esc(n)}</button>`).join("")}</div>
-      ${corr.anatomy.length ? `<div class="fit-card"><h3>紧张与薄弱（训练参考）</h3><ul>${corr.anatomy.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>
-        <div class="fit-card"><h3>纠正与激活（将写入热身）</h3><ul>${corr.drills.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : `<p class="fit-note">还没有需要纠正的体态标签。拍完照片后会自动给出，也可以手动勾选。</p>`}
-      ${an && an.ratios ? `<div class="fit-card"><h3>身材力学画像</h3>
-        <p>股骨/躯干 ${an.ratios.femurTorso ?? "–"}　股骨/胫骨 ${an.ratios.femurTibia ?? "–"}　臂长/躯干 ${an.ratios.armTorso ?? "–"}</p>
-        <p>${esc(mech && mech.summary || "")}</p>
-        ${(mech && mech.advice || []).map(x => `<p class="fit-note">${esc(x)}</p>`).join("")}
-        <p class="fit-note">2D 拍照误差边界：投影缩短、站姿旋转、衣物宽松都可能让比例偏差约 5–10%。不需要尺子，也不能当成真实骨长。结果只作训练参考。</p>
-      </div>` : `<p class="fit-note">拍完至少一张能看清肩、髋、膝、踝的照片后，会自动计算骨节比例。</p>`}`;
+      }).join("")}</div></details>`;
     FITNESS.VIEWS.forEach(v => {
       const rec = (p.posture.views || {})[v.k], cv = $("fitCv-" + v.k);
-      if (rec && rec.thumb) { const im = new Image(); im.onload = () => { cv.width = im.width; cv.height = im.height; cv.getContext("2d").drawImage(im, 0, 0); }; im.src = rec.thumb; }
+      if (rec && rec.thumb && cv) { const im = new Image(); im.onload = () => { cv.width = im.width; cv.height = im.height; cv.getContext("2d").drawImage(im, 0, 0); }; im.src = rec.thumb; }
     });
     box.querySelectorAll(".fit-view input[type=file]").forEach(inp => inp.onchange = () => runFitView(inp.dataset.v, inp.files[0]));
+    box.querySelectorAll("button[data-scan]").forEach(b => b.onclick = () => {
+      const inp = b.dataset.src === "cam" ? $("fitScanCam") : $("fitScanFile");
+      inp.onchange = () => runFitScan(b.dataset.scan, inp.files[0]);
+      inp.value = ""; inp.click();
+    });
     $("fitLab").querySelectorAll("button").forEach(b => b.onclick = async () => {
       const on = b.getAttribute("aria-pressed") !== "true";
       p.posture.manual = Object.assign({}, p.posture.manual || {}, { [b.dataset.k]: on ? "notable" : "ok" });
       await saveFit(p); renderFit();
     });
+    $("fitLim").querySelectorAll("button").forEach(b => b.onclick = async () => {
+      const on = b.getAttribute("aria-pressed") !== "true";
+      p.scan = p.scan || FITNESS.defaultProfile().scan;
+      p.scan.manual = Object.assign({}, p.scan.manual || {}, { [b.dataset.k]: on ? "notable" : "ok" });
+      await saveFit(p); renderFit();
+    });
+  }
+  async function sampleScanVideo(file) {
+    const url = URL.createObjectURL(file);
+    hiddenVideo.src = url;
+    try {
+      await primeVideo(hiddenVideo);
+      const dur = Math.min(hiddenVideo.duration || 6, 12);
+      if (!(dur > 0.4)) throw new Error("视频太短");
+      const landmarker = await getLandmarker(t => toast(t, 1600));
+      if (typeof landmarker.setOptions === "function") { try { await landmarker.setOptions({ runningMode: "VIDEO" }); } catch (e) { /* 忽略 */ } }
+      const W0 = hiddenVideo.videoWidth || 720, H0 = hiddenVideo.videoHeight || 1280;
+      const scale = Math.min(1, 720 / Math.max(W0, H0));
+      const W = Math.max(2, Math.round(W0 * scale)), H = Math.max(2, Math.round(H0 * scale));
+      const canvas = document.createElement("canvas"); canvas.width = W; canvas.height = H;
+      const ctx = canvas.getContext("2d");
+      const N = Math.max(8, Math.min(72, Math.round(dur * 8)));
+      const pose = [];
+      for (let i = 0; i < N; i++) {
+        await seek(hiddenVideo, (i + 0.5) * dur / N);
+        ctx.drawImage(hiddenVideo, 0, 0, W, H);
+        lmClock = Math.max(lmClock + 1, Math.round(performance.now()));
+        try {
+          const r = landmarker.detectForVideo(canvas, lmClock);
+          const L = (r.landmarks && r.landmarks[0]) || [];
+          pose.push(L.length >= 29 ? L.map(q => [q.x * W, q.y * H, q.visibility]) : null);
+        } catch (e) { pose.push(null); }
+        if (i % 6 === 0) toast(`正在识别扫描视频 ${i + 1}/${N}`, 900);
+        await sleep(0);
+      }
+      return pose;
+    } finally {
+      URL.revokeObjectURL(url);
+      try { hiddenVideo.removeAttribute("src"); hiddenVideo.load(); } catch (e) { /* 忽略 */ }
+    }
+  }
+  async function runFitScan(step, file) {
+    if (!file || FIT.busy) return;
+    FIT.busy = true; toast("正在分析动作扫描视频…", 2400);
+    try {
+      const a = await fitAthlete(); const p = fitProfileOf(a);
+      const pose = await sampleScanVideo(file);
+      const R = FITNESS.analyzeScanStep(step, pose);
+      p.scan = p.scan || FITNESS.defaultProfile().scan;
+      p.scan.steps = Object.assign({}, p.scan.steps, { [step]: { ok: R.ok, metrics: R.metrics || {}, notes: R.notes || [], limits: R.limits || {} } });
+      const merged = FITNESS.mergeScan(p.scan);
+      p.scan.limits = merged.limits; p.scan.metrics = merged.metrics; p.scan.notes = merged.notes;
+      p.scan.date = todayStr();
+      if (step === "stand" && R.ok) {
+        if (R.views) {
+          p.posture.views = Object.assign({}, p.posture.views, R.views);
+          const mp = FITNESS.mergePosture(p.posture.views);
+          p.posture.labels = mp.labels; p.posture.metrics = mp.metrics; p.posture.notes = mp.notes;
+          p.posture.anthro = mp.anthro || R.anthro || p.posture.anthro;
+        }
+        if (R.anthro) p.anthro = R.anthro;
+        if (R.labels) p.posture.labels = Object.assign({}, p.posture.labels || {}, R.labels);
+      }
+      await saveFit(p); toast(R.ok ? "已完成该步扫描" : (R.notes[0] || "扫描失败"));
+      FIT.pane = "posture"; renderFit();
+    } catch (e) { toast("动作扫描失败：" + (e && e.message ? e.message : "请重试")); }
+    FIT.busy = false;
   }
   async function runFitView(view, file) {
     if (!file || FIT.busy) return;
@@ -2856,21 +2951,20 @@
     return videoUrlP;
   }
   function startVid(v) { v.muted = true; v.playsInline = true; const p = v.play(); return p && p.then ? p : Promise.resolve(); }
-  // 开屏视频：实拍 + 大号衬线标题。播完、点“开始训练”或“跳过”进入首页。
-  // 视频没到或不能自动播放（低电量模式等）时先静帧慢推；点一下画面会再试着播放。
+  // 开屏视频：实拍 + 大号衬线标题。约 1.4 秒后自动进入首页；点屏幕、“开始训练”或“跳过”立刻进入。
+  // 视频没到或不能自动播放（低电量模式等）时先静帧，同样按时进入。
   function playOpening(done) {
     const box = $("opening"), vid = $("openVid"), prog = $("openProg");
-    let closed = false, playing = false, raf = 0, stillTimer = 0;
+    let closed = false, playing = false, raf = 0, stillTimer = 0, autoTimer = 0;
     const close = () => {
-      if (closed) return; closed = true; cancelAnimationFrame(raf); clearTimeout(stillTimer);
+      if (closed) return; closed = true; cancelAnimationFrame(raf); clearTimeout(stillTimer); clearTimeout(autoTimer);
       box.classList.add("out"); done();
-      setTimeout(() => { box.hidden = true; try { vid.pause(); } catch (e) { /* 忽略 */ } }, 1300);
+      setTimeout(() => { box.hidden = true; box.classList.remove("out", "still"); try { vid.pause(); } catch (e) { /* 忽略 */ } }, 400);
     };
-    const tick = () => { if (vid.duration) prog.style.transform = `scaleX(${Math.min(1, vid.currentTime / vid.duration)})`; raf = requestAnimationFrame(tick); };
+    const tick = () => { if (vid.duration) prog.style.transform = `scaleX(${Math.min(1, vid.currentTime / Math.max(vid.duration, 1.4))})`; raf = requestAnimationFrame(tick); };
     const still = () => {
       if (closed || playing || box.classList.contains("still")) return;
-      box.classList.add("still"); prog.style.transition = "transform 5.5s linear"; requestAnimationFrame(() => { prog.style.transform = "scaleX(1)"; });
-      stillTimer = setTimeout(close, 5800);
+      box.classList.add("still"); prog.style.transition = "transform 1.2s linear"; requestAnimationFrame(() => { prog.style.transform = "scaleX(1)"; });
     };
     const go = () => {
       if (closed || playing) return;
@@ -2886,11 +2980,11 @@
     box.hidden = false;
     $("openGo").onclick = e => { e.stopPropagation(); close(); };
     $("openSkip").onclick = e => { e.stopPropagation(); close(); };
-    box.onclick = go;
+    box.onclick = close;
     vid.onended = close;
     go();
-    setTimeout(() => { if (!playing) still(); }, 3500);   // 3.5 秒还没播起来：先静帧慢推
-    setTimeout(close, 14000);   // 保险：无论如何 14 秒后进入
+    stillTimer = setTimeout(() => { if (!playing) still(); }, 700);
+    autoTimer = setTimeout(close, 1400);
   }
   document.querySelectorAll(".mnav button[data-w]").forEach(b => b.onclick = () => setWorld(b.dataset.w));
   document.querySelectorAll(".mnav a").forEach(l => l.onclick = e => { e.preventDefault(); const t = document.querySelector(l.getAttribute("href")); if (t) t.scrollIntoView({ behavior: "smooth", block: "start" }); });

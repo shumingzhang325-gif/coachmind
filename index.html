@@ -691,7 +691,7 @@ details.kb-p[open] { border-color: rgba(201,164,92,0.5); }
 .kb-deb p.ours b { color: var(--gold); }
 
 /* ================= 开屏：实拍视频 + 大号衬线标题 ================= */
-.opening { position: fixed; inset: 0; z-index: 200; background: #000; color: var(--ivory); overflow: hidden; transition: opacity 1s cubic-bezier(.6,0,.2,1), transform 1.2s cubic-bezier(.6,0,.2,1); }
+.opening { position: fixed; inset: 0; z-index: 200; background: #000; color: var(--ivory); overflow: hidden; transition: opacity .35s cubic-bezier(.6,0,.2,1), transform .4s cubic-bezier(.6,0,.2,1); }
 .opening[hidden] { display: none; }
 .opening.out { opacity: 0; transform: scale(1.04); pointer-events: none; }
 .opening video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 58% 40%; transform: scale(1.06); animation: op-push 9s cubic-bezier(.2,.6,.3,1) forwards; }
@@ -718,9 +718,9 @@ details.kb-p[open] { border-color: rgba(201,164,92,0.5); }
 .op-go { border: 0; background: var(--ivory); color: #0A0A0B; border-radius: 999px; min-height: 46px; padding: 0 24px; font-size: 14px; letter-spacing: 0.24em; font-weight: 600; cursor: pointer; }
 .op-go b { font-family: var(--num); font-weight: 400; margin-left: 6px; letter-spacing: 0; }
 /* 文字逐行从遮罩里升起 */
-.op-copy [data-l] { transform: translateY(105%); opacity: 0; filter: blur(8px); animation: op-rise 1.3s cubic-bezier(.16,.84,.24,1) forwards; }
-.op-copy [data-l="1"] { animation-delay: .6s; } .op-copy [data-l="2"] { animation-delay: .9s; } .op-copy [data-l="3"] { animation-delay: 1.15s; }
-.op-copy [data-l="4"] { animation-delay: 1.7s; } .op-copy [data-l="5"] { animation-delay: 2s; } .op-copy [data-l="6"] { animation-delay: 2.4s; }
+.op-copy [data-l] { transform: translateY(105%); opacity: 0; filter: blur(8px); animation: op-rise .7s cubic-bezier(.16,.84,.24,1) forwards; }
+.op-copy [data-l="1"] { animation-delay: .12s; } .op-copy [data-l="2"] { animation-delay: .22s; } .op-copy [data-l="3"] { animation-delay: .32s; }
+.op-copy [data-l="4"] { animation-delay: .48s; } .op-copy [data-l="5"] { animation-delay: .62s; } .op-copy [data-l="6"] { animation-delay: .78s; }
 @keyframes op-rise { to { transform: none; opacity: 1; filter: blur(0); } }
 @keyframes op-fade { to { opacity: 1; } }
 .op-line { position: absolute; left: max(24px, env(safe-area-inset-left, 0px)); right: 24px; bottom: calc(env(safe-area-inset-bottom, 0px) + 30px); height: 1px; background: rgba(242,237,228,0.18); }
@@ -866,6 +866,21 @@ details.kb-p[open] { border-color: rgba(201,164,92,0.5); }
 .fit-win { background: var(--gold-soft); border: 1px solid rgba(201,164,92,0.4); border-radius: 14px; padding: 12px 14px; margin: 0 0 12px; }
 .fit-win b { color: var(--gold-hi); }
 .fit-pack { width: 100%; min-height: 160px; border: 0; border-radius: 12px; background: var(--sunk); padding: 12px; font-size: 13px; line-height: 1.5; }
+.fit-scan { display: grid; gap: 10px; margin: 8px 0 14px; }
+.fit-step { background: var(--surface); border-radius: 16px; padding: 12px 14px; min-width: 0; }
+.fit-step .hd { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.fit-step .hd b { font-size: 16px; }
+.fit-step .st { color: var(--gold-hi); font-size: 12px; letter-spacing: 0.08em; }
+.fit-guide { display: grid; grid-template-columns: 72px 1fr; gap: 10px; align-items: center; margin-top: 8px; }
+.fit-guide svg { width: 72px; height: 88px; display: block; }
+.fit-guide p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.fit-step .btns { display: flex; gap: 6px; margin-top: 8px; }
+.fit-step .btns label, .fit-step .btns button { flex: 1; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 10px; border: 1px solid var(--rule); background: transparent; font-size: 13px; }
+.fit-limits { display: grid; gap: 8px; margin-top: 8px; }
+.fit-limits button { width: 100%; text-align: left; min-height: 44px; border-radius: 12px; border: 1px solid var(--rule); background: transparent; padding: 8px 12px; }
+.fit-limits button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.fit-static { margin-top: 16px; }
+.fit-static summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
 @media (max-width: 380px) {
   .fit-diet .mac { grid-template-columns: 1fr 1fr; }
   .fit-feel { grid-template-columns: 1fr; }
@@ -1082,7 +1097,7 @@ details.kb-p[open] { border-color: rgba(201,164,92,0.5); }
 <!-- 健身增肌闭环 -->
 <section class="view fit-wrap" id="v-fit">
   <h2 class="big">健身增肌</h2>
-  <p class="lead">建档、器械、四面体态、骨节比例、课表执行和碳循环饮食连在一起。组次数与热量为经验模板，需教练审核。</p>
+  <p class="lead">建档、器械、引导式视频动作扫描、骨节比例、课表执行和碳循环饮食连在一起。组次数与热量为经验模板，需教练审核。</p>
   <div class="group">
     <div class="row"><label for="fitAthlete">运动员</label><select id="fitAthlete"></select></div>
   </div>
@@ -1098,6 +1113,8 @@ details.kb-p[open] { border-color: rgba(201,164,92,0.5); }
   <div id="fitBody"></div>
   <input type="file" id="fitFile" accept="image/*" hidden>
   <input type="file" id="fitCam" accept="image/*" capture="environment" hidden>
+  <input type="file" id="fitScanCam" accept="video/*" capture="environment" hidden>
+  <input type="file" id="fitScanFile" accept="video/*" hidden>
 </section>
 
 <!-- 运动员 -->

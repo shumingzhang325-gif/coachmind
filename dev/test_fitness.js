@@ -325,5 +325,139 @@ console.log("\n异常触发器与证据包");
   check(junk.logs.length === 1 && junk.logs[0].kg === 500 && junk.logs[0].parts.length === 0, "异常打卡被夹紧，无效日期丢弃");
 }
 
+function cloneLm(lm) { return lm.map(p => p.slice()); }
+function standTurnSeq() {
+  const front = standLm({ femur: 100, torso: 110, tibia: 100, arm: 140 });
+  put(front, 13, 110, 140); put(front, 14, 230, 140); put(front, 15, 108, 200); put(front, 16, 232, 200);
+  const side = sideLm();
+  put(side, 13, 188, 150); put(side, 14, 192, 150); put(side, 15, 190, 200); put(side, 16, 194, 200);
+  put(side, 23, 186, 212); put(side, 24, 190, 210);
+  put(side, 25, 188, 302); put(side, 26, 190, 300);
+  put(side, 27, 188, 382); put(side, 28, 192, 380);
+  const pose = [];
+  for (let i = 0; i < 8; i++) pose.push(cloneLm(front));
+  for (let i = 0; i < 8; i++) pose.push(cloneLm(side));
+  return pose;
+}
+function ohsSeq(opt = {}) {
+  const pose = [];
+  for (let i = 0; i < 16; i++) {
+    const t = i < 4 ? 0 : i < 12 ? (i - 4) / 8 : 1 - (i - 12) / 4;
+    const deep = opt.shallow ? 0.28 : 1;
+    const hipY = 200 + 108 * t * deep;
+    const kneeY = 280 + 28 * t * deep;
+    const kneeOut = opt.valgus ? -16 * t : 8 * t * deep;
+    const shinFwd = opt.ankle ? 1 * t : 20 * t * deep;
+    const trunkX = (opt.early && t > 0.15 && t < 0.55 ? 36 : 8) * t;
+    const armY = opt.arms ? 20 + 90 * t : 18;
+    const lm = blankLm();
+    put(lm, 11, 130 + trunkX, 80 + 10 * t); put(lm, 12, 210 + trunkX, 80 + 10 * t);
+    put(lm, 13, 124, 50); put(lm, 14, 216, 50);
+    put(lm, 15, 128, armY); put(lm, 16, 212, armY);
+    put(lm, 23, 145, hipY); put(lm, 24, 195, hipY);
+    put(lm, 25, 145 - kneeOut + shinFwd * 0.2, kneeY); put(lm, 26, 195 + kneeOut - shinFwd * 0.2, kneeY);
+    put(lm, 27, 148, 360); put(lm, 28, 192, 360);
+    put(lm, 0, 170 + trunkX, 40);
+    pose.push(lm);
+  }
+  return pose;
+}
+function shoulderSeq(opt = {}) {
+  const pose = [];
+  for (let i = 0; i < 12; i++) {
+    const t = i / 11;
+    const lean = opt.comp ? -16 * t : 0;
+    const lm = blankLm();
+    put(lm, 0, 200, 48);
+    put(lm, 8, 196, 58); put(lm, 7, 188, 58);
+    put(lm, 12, 190 + lean, 110); put(lm, 11, 186 + lean, 112);
+    put(lm, 24, 190, 210); put(lm, 23, 186, 212);
+    put(lm, 26, 190, 300); put(lm, 25, 188, 302);
+    put(lm, 28, 192, 380); put(lm, 27, 188, 382);
+    if (opt.limit) {
+      put(lm, 14, 210, 110); put(lm, 13, 206, 112);
+      put(lm, 16, 230, 108); put(lm, 15, 226, 110);
+    } else {
+      put(lm, 14, 190 + lean, 110 - 50 * t); put(lm, 13, 186 + lean, 112 - 50 * t);
+      put(lm, 16, 190 + lean, 200 - 180 * t); put(lm, 15, 186 + lean, 202 - 180 * t);
+    }
+    pose.push(lm);
+  }
+  return pose;
+}
+function hingeSeq(opt = {}) {
+  const pose = [];
+  for (let i = 0; i < 12; i++) {
+    const t = i / 11;
+    const lean = (opt.limit ? 22 : 140) * t;
+    const kneeBend = opt.knee ? 36 * t : 4 * t;
+    const lm = blankLm();
+    put(lm, 0, 200 + lean, 48 + lean * 0.15);
+    put(lm, 8, 196 + lean, 58); put(lm, 7, 188 + lean, 58);
+    put(lm, 12, 190 + lean, 110 + lean * 0.12); put(lm, 11, 186 + lean, 112 + lean * 0.12);
+    put(lm, 24, 190, 210); put(lm, 23, 186, 212);
+    put(lm, 26, 190 + kneeBend, 300); put(lm, 25, 188 + kneeBend, 302);
+    put(lm, 28, 192, 380); put(lm, 27, 188, 382);
+    put(lm, 16, 200 + lean, 160 + lean * 0.4); put(lm, 15, 196 + lean, 162 + lean * 0.4);
+    pose.push(lm);
+  }
+  return pose;
+}
+
+console.log("\n引导式视频动作扫描");
+{
+  const stand = F.analyzeScanStep("stand", standTurnSeq());
+  check(stand.ok && stand.anthro && stand.anthro.ratios, "站姿扫描抽样并算出骨节比例");
+  check(stand.views && (stand.views.front || stand.views.left || stand.views.right), "站姿扫描采到正面或侧面");
+  const ohsOk = F.analyzeScanStep("ohs", ohsSeq());
+  check(ohsOk.ok && !ohsOk.limits.ankle && !ohsOk.limits.knee, `正常过顶深蹲不误报：${JSON.stringify(ohsOk.limits)} 膝角 ${ohsOk.metrics.minKnee}`);
+  const ohsAnkle = F.analyzeScanStep("ohs", ohsSeq({ ankle: true, shallow: true, early: true }));
+  check(ohsAnkle.ok && ohsAnkle.limits.ankle, `踝背屈受限能报出：${JSON.stringify(ohsAnkle.metrics)}`);
+  const ohsKnee = F.analyzeScanStep("ohs", ohsSeq({ valgus: true }));
+  check(ohsKnee.limits.knee, "过顶深蹲膝内扣能报出");
+  const ohsArm = F.analyzeScanStep("ohs", ohsSeq({ arms: true }));
+  check(ohsArm.limits.shoulder, "过顶深蹲双臂前掉能报出");
+  const shOk = F.analyzeScanStep("shoulder", shoulderSeq());
+  check(shOk.ok && !shOk.limits.shoulder, `正常肩屈不误报：${shOk.metrics.maxFlex}°`);
+  const shBad = F.analyzeScanStep("shoulder", shoulderSeq({ limit: true, comp: true }));
+  check(shBad.limits.shoulder, `肩屈受限能报出：${shBad.metrics.maxFlex}° 代偿 ${shBad.metrics.lumbarDelta}°`);
+  const hgOk = F.analyzeScanStep("hinge", hingeSeq());
+  check(hgOk.ok && !hgOk.limits.hinge, `正常髋铰链不误报：${hgOk.metrics.maxTrunk}°`);
+  const hgBad = F.analyzeScanStep("hinge", hingeSeq({ limit: true, knee: true }));
+  check(hgBad.limits.hinge, `髋铰链受限能报出：${hgBad.metrics.maxTrunk}°`);
+  check(!F.analyzeScanStep("ohs", []).ok && !F.analyzeScanStep("stand", null).ok, "空扫描帧不崩溃");
+  check(!F.analyzeScanStep("unknown", standTurnSeq()).ok, "未知步骤拒绝");
+  let p = base();
+  p.scan.steps = { stand, ohs: ohsAnkle, shoulder: shBad, hinge: hgBad };
+  const merged = F.mergeScan(p.scan);
+  check(merged.limits.ankle && merged.limits.shoulder && merged.limits.hinge, "合并扫描得到结构受限清单");
+  p.scan.limits = merged.limits;
+  const man = F.applyManualLimits(merged.limits, { ankle: "ok", knee: "notable" });
+  check(!man.ankle && man.knee === "notable", "手动微调可关掉踝受限并打开膝受限");
+  p.scan.manual = { ankle: "ok" };
+  const W = F.weekPlan(p, today);
+  const squat = W.days.flatMap(d => d.main).find(m => m.from === "squat" || /深蹲|腿举|哈克/.test(m.name));
+  check(squat && squat.id !== "heelSquat", "手动取消踝受限后不再强制垫脚跟深蹲");
+  p.scan.manual = {};
+  const W2 = F.weekPlan(p, today);
+  const squat2 = W2.days.flatMap(d => d.main).find(m => m.from === "squat");
+  check(squat2 && /heelSquat|hackSquat|legpress/.test(squat2.id), `踝受限后深蹲改成 ${squat2 && squat2.name}`);
+  check(W2.days.some(d => (d.warm || []).some(x => /踝关节松解/.test(x))), "踝受限写入热身松解");
+  const ohp = W2.days.flatMap(d => d.main).find(m => m.from === "ohp");
+  check(!ohp || ohp.id !== "ohp", `肩受限后避开严格过顶推：${ohp && ohp.name}`);
+  check(W2.days.some(d => (d.warm || []).some(x => /胸椎伸展|面拉/.test(x))), "肩受限写入胸椎与面拉热身");
+  const hinge = W2.days.flatMap(d => d.main).find(m => m.from === "rdl" || m.from === "deadlift");
+  check(hinge && /rackPull|trapBar|legCurl|hipThrust/.test(hinge.id), `铰链受限后拉类改成 ${hinge && hinge.name}`);
+  check(W2.days.some(d => (d.warm || []).some(x => /臀桥/.test(x))), "铰链受限写入臀桥热身");
+  const noLegs = F.weekPlan(base({
+    equipment: ["band", "dumbbell"],
+    scan: { limits: { ankle: "notable" }, steps: {}, manual: {}, metrics: {}, notes: [] },
+  }), today);
+  const sq3 = noLegs.days.flatMap(d => d.main).find(m => m.from === "squat" || /深蹲|腿举|哈克/.test(m.name));
+  check(sq3 && sq3.id !== "hackSquat" && sq3.id !== "legpress", `没有腿部器械时不安排哈克或腿举：${sq3 && sq3.name}`);
+  const pack = F.evidencePack(p, {}, today);
+  check(/动作扫描结构受限/.test(pack.text) && /踝关节背屈受限/.test(pack.text), "证据包写入扫描受限");
+}
+
 console.log(fail ? `\n${fail} 项失败 ✗` : "\n全部通过 ✓");
 process.exit(fail ? 1 : 0);
