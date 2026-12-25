@@ -805,6 +805,50 @@ details.kb-p[open] { border-color: rgba(201,164,92,0.5); }
 .side-min { display: flex; align-items: center; gap: 10px; margin-top: 14px; color: var(--muted); font-size: 14px; }
 .side-min input { width: 90px; min-height: 44px; border: 0; border-radius: 10px; background: var(--sunk); padding: 0 12px; font-family: var(--num); font-size: 20px; color: var(--ink); }
 
+/* ================= 健身增肌闭环 ================= */
+.fit-wrap { max-width: 100%; overflow-x: hidden; }
+.fit-tabs { display: flex; gap: 6px; overflow-x: auto; padding: 4px 0 12px; scrollbar-width: none; }
+.fit-tabs::-webkit-scrollbar { display: none; }
+.fit-tabs button { flex: none; border: 1px solid var(--rule); background: transparent; border-radius: 999px; padding: 0 14px; min-height: 44px; font-size: 14px; }
+.fit-tabs button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.fit-chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 0 4px; }
+.fit-chips button { border: 1px solid var(--rule); background: transparent; border-radius: 999px; padding: 8px 12px; min-height: 44px; font-size: 14px; max-width: 100%; }
+.fit-chips button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.fit-note { color: var(--muted); font-size: 14px; line-height: 1.55; margin: 8px 0; overflow-wrap: anywhere; }
+.fit-card { background: var(--surface); border-radius: 16px; padding: 14px 16px; margin: 0 0 10px; }
+.fit-card h3 { margin: 0 0 6px; font-size: 17px; }
+.fit-card p, .fit-card li { color: var(--muted); font-size: 14px; }
+.fit-card ul { margin: 6px 0 0; padding-left: 18px; }
+.fit-move { border-top: 1px solid var(--rule); padding: 10px 0 4px; }
+.fit-move b { display: block; font-size: 16px; }
+.fit-move .sch { font-family: var(--num); color: var(--gold-hi); font-size: 14px; margin-top: 2px; }
+.fit-move .cue { color: var(--muted); font-size: 13px; margin-top: 4px; }
+.fit-swap { display: flex; gap: 8px; margin-top: 8px; align-items: center; }
+.fit-swap select { flex: 1; min-width: 0; min-height: 44px; border: 0; border-radius: 10px; background: var(--sunk); padding: 0 10px; }
+.fit-views { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.fit-view { background: var(--surface); border-radius: 16px; padding: 10px; min-width: 0; }
+.fit-view canvas { display: block; width: 100%; height: auto; background: #000; border-radius: 10px; }
+.fit-view .nm { font-weight: 600; margin-bottom: 6px; }
+.fit-view .btns { display: flex; gap: 6px; margin-top: 8px; }
+.fit-view .btns label, .fit-view .btns button { flex: 1; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 10px; border: 1px solid var(--rule); background: transparent; font-size: 13px; }
+.fit-photos { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.fit-photos figure { margin: 0; width: 72px; }
+.fit-photos img { width: 72px; height: 72px; object-fit: cover; border-radius: 10px; display: block; }
+.fit-photos figcaption { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fit-diet { display: grid; gap: 8px; }
+.fit-diet .d { background: var(--surface); border-radius: 14px; padding: 12px 14px; }
+.fit-diet .hd { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; }
+.fit-diet .mac { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; }
+.fit-diet .mac div { background: var(--sunk); border-radius: 10px; padding: 8px 6px; text-align: center; min-width: 0; }
+.fit-diet .mac b { display: block; font-family: var(--num); font-size: 18px; font-weight: 400; }
+.fit-diet .mac span { display: block; color: var(--muted); font-size: 11px; }
+.fit-kcal { display: flex; align-items: center; gap: 10px; }
+.fit-kcal input { flex: 1; min-width: 0; }
+@media (max-width: 380px) {
+  .fit-diet .mac { grid-template-columns: 1fr 1fr; }
+  .row label { font-size: 15px; }
+}
+
 </style>
 </head>
 <body>
@@ -865,6 +909,12 @@ details.kb-p[open] { border-color: rgba(201,164,92,0.5); }
         <h2>先懂原理，再练动作</h2>
         <p class="italic">Principles before prescriptions.</p>
         <button class="btn line" id="goKb">进入知识库</button>
+      </section>
+      <section class="story">
+        <p class="eyebrow">健身增肌</p>
+        <h2>停训回归，也能按课表练</h2>
+        <p class="italic">Profile, posture, plan, plate.</p>
+        <button class="btn line" id="goFit">打开增肌闭环</button>
       </section>
       <section class="story" id="heroEvent"></section>
     </div>
@@ -1006,6 +1056,25 @@ details.kb-p[open] { border-color: rgba(201,164,92,0.5); }
   <div id="kbBody"></div>
 </section>
 
+<!-- 健身增肌闭环 -->
+<section class="view fit-wrap" id="v-fit">
+  <h2 class="big">健身增肌</h2>
+  <p class="lead">建档、器械、四面体态、周课表和碳循环饮食连在一起。组次数与热量为经验模板，需教练审核。</p>
+  <div class="group">
+    <div class="row"><label for="fitAthlete">运动员</label><select id="fitAthlete"></select></div>
+  </div>
+  <div class="fit-tabs" id="fitTabs">
+    <button data-p="profile" aria-pressed="true">建档</button>
+    <button data-p="equip" aria-pressed="false">器械</button>
+    <button data-p="posture" aria-pressed="false">体态</button>
+    <button data-p="plan" aria-pressed="false">课表</button>
+    <button data-p="diet" aria-pressed="false">饮食</button>
+  </div>
+  <div id="fitBody"></div>
+  <input type="file" id="fitFile" accept="image/*" hidden>
+  <input type="file" id="fitCam" accept="image/*" capture="environment" hidden>
+</section>
+
 <!-- 运动员 -->
 <section class="view" id="v-athlete">
   <div class="board" id="aBoard"></div>
@@ -1107,6 +1176,7 @@ details.kb-p[open] { border-color: rgba(201,164,92,0.5); }
 <script src="brain.js"></script>
 <script src="hrload.js"></script>
 <script src="session.js"></script>
+<script src="fitness.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

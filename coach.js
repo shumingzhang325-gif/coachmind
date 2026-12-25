@@ -435,6 +435,22 @@
       },
       week: { gp: ["tech", "strength", "rsa", "tech", "prehab", "cod"], sp: ["tech", "rsa", "strength", "tech", "cod", "prehab"], cp: ["tech", "rsa", "rec", "tech", "prehab", "rec"], taper: ["tech", "rec", "tech", "rec", "rec", "rec"] },
     },
+    hypertrophy: {
+      name: "增肌与力量（健身）",
+      traits: "以抗阻训练增加肌肉和基础力量；恢复、蛋白质和动作质量决定能练多少。详细周课表见首页「健身增肌」闭环。",
+      priorities: ["复合动作为主，孤立动作为辅", "每组保留余力（RIR），停训回归先恢复肌腱和动作", "伤病部位避开高风险动作，改安全变式"],
+      tests: ["体重与围度", "深蹲 / 卧推 / 硬拉的技术重量（非必须测 1RM）", "动作视频：深蹲、罗马尼亚硬拉、卧推"],
+      prehab: ["腰椎：髋铰链与核心抗屈", "膝：膝对脚尖、控制深度", "肩：避免颈后推举与过大外展"],
+      lib: {
+        tech: { t: "专项技术", gp: ["深蹲、硬拉、卧推技术，轻到中重量，强调力线"], sp: ["复合动作技术保持，录像回看"], cp: ["技术维持"], taper: ["轻重量技术"] },
+        maxstr: { t: "最大力量", gp: ["深蹲、卧推、划船 3–4×6–10，RIR 2–3"], sp: ["复合动作 4×6–8，渐进超负荷"], cp: ["维持力量"], taper: ["减量维持"] },
+        power: { t: "爆发力", gp: ["药球或轻跳，量少"], sp: ["少量爆发练习"], cp: ["维持"], taper: ["灵活性"] },
+        speed: { t: "速度", gp: ["轻松活动"], sp: ["轻松活动"], cp: ["轻松活动"], taper: ["轻松活动"] },
+        core: { t: "核心与预防", gp: ["死虫、侧桥、臀桥、面拉"], sp: ["核心与肩袖"], cp: ["维持"], taper: ["灵活性"] },
+        rec: { t: "恢复", gp: ["散步、拉伸"], sp: ["恢复"], cp: ["恢复"], taper: ["恢复"] },
+      },
+      week: { gp: ["maxstr", "core", "tech", "maxstr", "core", "rec"], sp: ["maxstr", "tech", "core", "maxstr", "tech", "rec"], cp: ["maxstr", "rec", "tech", "core", "rec", "rec"], taper: ["tech", "rec", "core", "rec", "rec", "rec"] },
+    },
   };
 
   function focusFromHits(ids) {
