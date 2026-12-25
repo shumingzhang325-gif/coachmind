@@ -2,6 +2,7 @@
 globalThis.self = globalThis;
 const C = require("../coach.js"); globalThis.COACH = C;
 const F = require("../fitness.js");
+globalThis.FITNESS = F;
 let fail = 0;
 const check = (ok, msg) => { console.log((ok ? "✓ " : "✗ ") + msg); if (!ok) fail++; };
 const today = C.parseYmd("2026-10-01");
@@ -531,6 +532,114 @@ console.log("\n食材库、配餐换算与晨重校准");
   check(C.ymd(C.parseYmd(end)) === end, "晨重日期走本地 ymd/parseYmd");
   const badW = FOOD.logWeight(FOOD.emptyStore(), 12, end);
   check(!badW.ok, "异常晨重不写入");
+}
+
+console.log("\n举铁动作模式全量映射");
+{
+  const LIFT = require("../lift.js");
+  const cov = LIFT.coverage(F.EX);
+  check(cov.ok && cov.n === F.EX.length && !cov.missing.length, `增肌库 ${cov.n} 个动作全部映射到模式与主/复查视角`);
+  const pats = new Set(F.EX.map(e => LIFT.configOf(e.id).pattern));
+  ["vpull", "hpull", "hpress", "vpress", "squat", "hinge", "iso"].forEach(p => check(pats.has(p), `模式 ${p} 有具体动作`));
+  const named = ["pulldown", "widePulldown", "closePulldown", "pullup", "oneArmPulldown", "straightArm",
+    "cableRow", "row", "dbRow", "tBarRow", "machineRow", "facePull",
+    "bench", "dbBench", "inclineBench", "machineChest", "cableFly", "pecDeck", "dip",
+    "ohp", "dbPress", "machineShoulder", "arnoldPress", "lateral", "cableLateral",
+    "squat", "frontSquat", "goblet", "hackSquat", "legpress", "bulgarian", "lunge",
+    "deadlift", "sumo", "rdl", "rackPull", "trapBar", "hipThrust", "gluteBridge",
+    "bbCurl", "curl", "cableCurl", "pushdown", "ohExt", "seatCurl", "lyingCurl", "legExt", "calfRaise", "crunch", "hangLeg"];
+  check(named.every(id => F.byEx(id) && LIFT.configOf(id) && LIFT.configOf(id).primaryView && LIFT.configOf(id).secondaryView && LIFT.configOf(id).restCue), "用户列出的全量举铁动作都有配置");
+  const pd = LIFT.configOf("pulldown");
+  check(pd.primaryView === "back" && pd.secondaryView === "side45" && pd.voice.shrug === "沉肩往下拉", "高位下拉主视角背面、复查侧面 45°");
+  const run = LIFT.configOf("run"), jmp = LIFT.configOf("standJump");
+  check(run && run.primaryView === "side" && run.secondaryView === "back", "跑步：侧面看步频/着地，背面看骨盆/足内翻");
+  check(jmp && jmp.primaryView === "side" && jmp.secondaryView === "front", "立定跳远：侧面看蹬伸，正面看落地膝内扣");
+  const plans = [3, 4, 5].flatMap(days => {
+    const W = F.weekPlan(base({ days, split3: days === 3 ? "ppl" : "full" }), today);
+    return W.days.flatMap(d => d.main || []);
+  });
+  const missPlan = plans.filter(m => { const c = LIFT.configOf(m.id); return !c || !c.primaryView || !c.secondaryView; });
+  check(plans.length > 0 && !missPlan.length, `课表动作 ${plans.length} 条全部可直连检测`);
+  check(LIFT.ymd(LIFT.parseYmd("2026-10-01")) === "2026-10-01", "检测模块日期走本地 ymd/parseYmd");
+}
+
+function liftBlank() { return Array.from({ length: 33 }, () => [0, 0, 0]); }
+function liftPut(lm, i, x, y, v = 0.95) { lm[i] = [x, y, v]; }
+function pullLm(opt = {}) {
+  const lm = liftBlank();
+  const shrug = opt.shrug || 0, pull = opt.pull || 0, lean = opt.lean || 0;
+  liftPut(lm, 11, 120, 90 - shrug); liftPut(lm, 12, 220, 90 - shrug);
+  liftPut(lm, 7, 140, 70); liftPut(lm, 8, 200, 70);
+  liftPut(lm, 13, 110, 70 + pull * 50); liftPut(lm, 14, 230, 70 + pull * 50);
+  liftPut(lm, 15, 115, 40 + pull * 80); liftPut(lm, 16, 225, 40 + pull * 80);
+  liftPut(lm, 23, 140 + lean, 210); liftPut(lm, 24, 200 + lean, 210);
+  liftPut(lm, 25, 145, 300); liftPut(lm, 26, 195, 300);
+  liftPut(lm, 27, 148, 380); liftPut(lm, 28, 192, 380);
+  liftPut(lm, 0, 170, 50);
+  return lm;
+}
+function driveLift(S, frames, t0 = 0) {
+  let t = t0, last = null; const speaks = [];
+  frames.forEach(lm => { last = S.push(lm, t); speaks.push(...(last.speak || [])); t += 1 / 30; });
+  return { last, speaks, t };
+}
+function holdReady(n = 50) { return Array.from({ length: n }, () => pullLm()); }
+function onePull(shrug = 0) {
+  const out = [];
+  for (let i = 0; i < 12; i++) out.push(pullLm({ pull: i / 11, shrug }));
+  for (let i = 0; i < 12; i++) out.push(pullLm({ pull: 1 - i / 11, shrug }));
+  return out;
+}
+
+console.log("\n状态机：入框、自动开始、结束、语音限频、代偿喊停");
+{
+  const LIFT = require("../lift.js");
+  const S = LIFT.Session("pulldown", { view: "back" });
+  check(S.push(null, 0).phase === "wait", "没看到人时停在等待入框");
+  const early = driveLift(S, holdReady(20), 1 / 30);
+  check(early.last.phase === "hold", "入框后进入准备稳定，未满 1.5 秒不开拍");
+  const go = driveLift(S, holdReady(30), early.t);
+  check(go.last.phase === "capture" && go.speaks.includes("开始"), "准备姿态稳定约 1.5 秒后语音轻报开始");
+  const reps = driveLift(S, onePull(0).concat(onePull(0), onePull(0)), go.t);
+  check(reps.last.reps === 3, `正常下拉数出 ${reps.last.reps} 次`);
+  const pause = driveLift(S, Array.from({ length: 130 }, () => pullLm()), reps.t);
+  check(pause.last.phase === "settle", "动作结束停顿约 4 秒进入本组结算");
+
+  const S2 = LIFT.Session("pulldown", { view: "back" });
+  const ready2 = driveLift(S2, holdReady(50));
+  const bad = driveLift(S2, onePull(0).concat(onePull(16), onePull(16), onePull(16)), ready2.t);
+  check(bad.speaks.includes("沉肩往下拉"), "背面查到耸肩时播报沉肩往下拉");
+  check(bad.last.cueCount <= 2, `每组纠正语音不超过 2 句（实际 ${bad.last.cueCount}）`);
+  check(bad.last.stopHint && bad.last.stopAt >= 2 && bad.speaks.includes("核心开始代偿，这次做完就收"), `连续代偿后喊停，建议止步第 ${bad.last.stopAt} 次`);
+  const g = LIFT.VoiceGate(2);
+  check(g.trySay("沉肩往下拉", "cue") && g.trySay("收紧腹部，别后仰", "cue") && !g.trySay("两边一起拉", "cue") && g.cueCount() === 2, "语音限频：第三句纠正不再播报");
+
+  const S3 = LIFT.Session("pulldown", { view: "back" });
+  const ready3 = driveLift(S3, holdReady(50).concat(onePull(0)));
+  const gone = driveLift(S3, Array.from({ length: 30 }, () => null), ready3.t);
+  check(gone.last.phase === "settle", "离开取景框后自动进入本组结算");
+}
+
+console.log("\n多机位接力排查与组间对比");
+{
+  const LIFT = require("../lift.js");
+  const cfg = LIFT.configOf("pulldown");
+  const okRelay = LIFT.relayOf({ cfg, view: "back", result: { primaryOk: true, hiddenRisk: true, faults: [] }, feel: "red" });
+  check(okRelay.need && okRelay.nextView === "side45" && /背面动作轨迹正常/.test(okRelay.text) && /侧面 45°/.test(okRelay.text) && /后仰/.test(okRelay.text), `体感标红触发接力：${okRelay.text}`);
+  const yel = LIFT.relayOf({ cfg, view: "back", result: { primaryOk: true, faults: [] }, feel: "yellow" });
+  check(yel.need && yel.reason === "feel", "黄灯发力不对也触发接力排查");
+  const hid = LIFT.relayOf({ cfg, view: "back", result: { primaryOk: true, hiddenRisk: true, faults: [] }, feel: "green" });
+  check(hid.need && hid.reason === "hidden", "主视角无法排除隐性代偿时也提示换机位");
+  const no = LIFT.relayOf({ cfg: Object.assign({}, cfg, { hiddenOnPrimary: false }), view: "back", result: { primaryOk: true, hiddenRisk: false, faults: [] }, feel: "green" });
+  check(!no.need, "主视角正常且体感良好、无隐性风险时不打扰");
+  const side = LIFT.relayOf({ cfg, view: "side45", result: { primaryOk: true, faults: [] }, feel: "red" });
+  check(!side.need, "已经在复查机位时不再重复弹同一条接力");
+  const cmp = LIFT.compareSets({ stability: 70, symmetry: 80, rom: 40 }, { stability: 84, symmetry: 88, rom: 42 });
+  check(cmp.ok && cmp.stabilityPct === 20 && /肩部稳定度较上一组提升 20%/.test(cmp.notes.join("")), `第 2 组对比第 1 组：${cmp.notes[0]}`);
+  const down = LIFT.compareSets({ stability: 90, symmetry: 90, rom: 50 }, { stability: 81, symmetry: 90, rom: 50 });
+  check(down.stabilityPct === -10 && /下降 10%/.test(down.notes[0]), "稳定度下降时给出负向对比，不报假进步");
+  const card = LIFT.cardSpec({ exId: "pulldown", date: "2026-10-01", compare: cmp, stopAt: 6 });
+  check(card.name === "高位下拉" && card.date === "2026-10-01" && /侧面/.test(card.secondaryView), "体检卡数据含动作名、日期与复查视角");
 }
 
 console.log(fail ? `\n${fail} 项失败 ✗` : "\n全部通过 ✓");

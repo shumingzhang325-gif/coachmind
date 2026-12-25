@@ -370,6 +370,46 @@
       cue: "肘微屈，抬到约肩高，不要借摆。", alts: ["cableLateral"] },
     { id: "cableLateral", name: "绳索侧平举", pattern: "vpress", muscles: "三角肌中束", equip: ["cable"], risk: ["shoulder"],
       cue: "身体稳定，抬到肩高。", alts: ["lateral"] },
+    { id: "widePulldown", name: "宽距下拉", pattern: "vpull", muscles: "背阔肌", equip: ["pulldown"], risk: ["shoulder"],
+      cue: "宽握，肘向下向后，不要过度后仰。", alts: ["pulldown", "pullup"] },
+    { id: "closePulldown", name: "窄距下拉", pattern: "vpull", muscles: "背阔肌、肱二头肌", equip: ["pulldown"], risk: [],
+      cue: "对握或窄握，肘贴身下拉。", alts: ["pulldown"] },
+    { id: "oneArmPulldown", name: "单臂下拉", pattern: "vpull", muscles: "背阔肌", equip: ["cable"], risk: [],
+      cue: "躯干稳定，单侧肘向下拉。", alts: ["pulldown"] },
+    { id: "straightArm", name: "直臂下压", pattern: "vpull", muscles: "背阔肌", equip: ["cable"], risk: ["shoulder"],
+      cue: "手臂微屈固定，把杆压向大腿。", alts: ["pulldown"] },
+    { id: "tBarRow", name: "T 杆划船", pattern: "hpull", muscles: "背阔、菱形肌", equip: ["rack"], risk: ["lumbar"],
+      cue: "髋铰链稳住，把重量拉向下腹。", alts: ["row", "dbRow"] },
+    { id: "machineRow", name: "固定器械划船", pattern: "hpull", muscles: "背阔、菱形肌", equip: ["pulldown"], risk: [],
+      cue: "胸贴垫，肘向后拉，肩不耸。", alts: ["seatRow", "cableRow"] },
+    { id: "inclineBench", name: "上斜卧推", pattern: "hpress", muscles: "上胸、三角肌前束", equip: ["rack", "bench"], risk: ["shoulder"],
+      cue: "凳面约 30°，肩胛贴凳，杠铃落到上胸。", alts: ["dbBench", "machineChest"] },
+    { id: "cableFly", name: "龙门架夹胸", pattern: "hpress", muscles: "胸大肌", equip: ["cable"], risk: ["shoulder"],
+      cue: "肘微屈固定，双手在胸前合拢。", alts: ["pecDeck", "dbBench"] },
+    { id: "pecDeck", name: "蝴蝶机夹胸", pattern: "hpress", muscles: "胸大肌", equip: ["machinePress"], risk: ["shoulder"],
+      cue: "背贴垫，肘微屈向中间合。", alts: ["cableFly", "machineChest"] },
+    { id: "dip", name: "双杠臂屈伸", pattern: "hpress", muscles: "胸大肌、肱三头肌", equip: ["pullup"], risk: ["shoulder"],
+      cue: "肩下沉，身体略前倾，下降到上臂接近平行。", alts: ["benchDip", "pushdown"] },
+    { id: "arnoldPress", name: "阿诺德推举", pattern: "vpress", muscles: "三角肌", equip: ["dumbbell"], risk: ["shoulder"],
+      cue: "从胸前旋转推起，核心收紧，不要后仰。", alts: ["dbPress", "machineShoulder"] },
+    { id: "bulgarian", name: "保加利亚分腿蹲", pattern: "lunge", muscles: "股四头肌、臀大肌", equip: ["dumbbell", "bench"], risk: ["knee"],
+      cue: "后脚搭凳，前膝对脚尖，躯干直立。", alts: ["splitSquat", "lunge"] },
+    { id: "gluteBridge", name: "臀桥", pattern: "hinge", muscles: "臀大肌", equip: ["band"], risk: [],
+      cue: "脚跟踩地，顶端伸髋不挺腰。", alts: ["hipThrust"] },
+    { id: "bbCurl", name: "杠铃弯举", pattern: "arm", muscles: "肱二头肌", equip: ["rack"], risk: ["wrist"],
+      cue: "肘固定在体侧，不要甩腰。", alts: ["curl", "cableCurl"] },
+    { id: "ohExt", name: "颈后臂屈伸", pattern: "arm", muscles: "肱三头肌", equip: ["dumbbell"], risk: ["shoulder"],
+      cue: "上臂靠近耳侧，只动前臂。", alts: ["dbExt", "pushdown"] },
+    { id: "seatCurl", name: "坐姿腿弯举", pattern: "hinge", muscles: "腘绳肌", equip: ["legs"], risk: [],
+      cue: "髋贴垫，用腘绳肌把脚跟拉向臀部。", alts: ["legCurl", "lyingCurl"] },
+    { id: "lyingCurl", name: "俯卧腿弯举", pattern: "hinge", muscles: "腘绳肌", equip: ["legs"], risk: [],
+      cue: "髋贴垫，脚跟拉向臀部，不要抬腰。", alts: ["legCurl", "seatCurl"] },
+    { id: "calfRaise", name: "提踵", pattern: "iso", muscles: "小腿三头肌", equip: ["band"], risk: [],
+      cue: "脚跟尽量抬高，顶端停一下再放下。", alts: [] },
+    { id: "crunch", name: "卷腹", pattern: "iso", muscles: "腹直肌", equip: ["band"], risk: [],
+      cue: "下背贴地，用腹部把肩胛卷离地面。", alts: ["hangLeg"] },
+    { id: "hangLeg", name: "悬垂举腿", pattern: "iso", muscles: "腹直肌、髋屈肌", equip: ["pullup"], risk: ["shoulder"],
+      cue: "肩胛下沉，骨盆后倾把腿举起，不要甩。", alts: ["crunch"] },
   ];
   const byEx = id => EX.find(e => e.id === id);
 
@@ -384,7 +424,7 @@
       if (k === "lumbar" && (ex.id === "deadlift" || ex.id === "row" || ex.id === "sumo" || ex.id === "trapBar" || ex.id === "rackPull")) return true;
       if (k === "shoulder" && (ex.id === "ohp" || ex.id === "bench" || ex.id === "pikePush")) return true;
       if (k === "knee" && (ex.risk || []).includes("knee") && /弓步|腿屈伸/.test(ex.name)) return true;
-      if (k === "wrist" && (ex.id === "pushup" || ex.id === "curl")) return true;
+      if (k === "wrist" && (ex.id === "pushup" || ex.id === "curl" || ex.id === "bbCurl")) return true;
       if (k === "cardio" && /力竭/.test(ex.name)) return true;
     }
     return false;
@@ -921,10 +961,11 @@
   // ---------------- 镜头抓组：计数 / Tempo / VBT / 疲劳漂移 ----------------
   function familyOf(techId) {
     const t = String(techId || "");
-    if (/squat|lunge|legpress|goblet/.test(t)) return "squat";
-    if (/rdl|hinge|dead|sumo|trap|rack/.test(t)) return "hinge";
-    if (/bench|press|ohp|push/.test(t)) return "press";
-    if (/row|pull|lat/.test(t)) return "pull";
+    if (/squat|lunge|legpress|goblet|hack|bulgarian|split|calf/.test(t)) return "squat";
+    if (/rdl|hinge|dead|sumo|trap|rack|thrust|bridge/.test(t)) return "hinge";
+    if (/bench|press|ohp|push|fly|dip|pec/.test(t)) return "press";
+    if (/row|pull|lat|face|straight/.test(t)) return "pull";
+    if (/curl|ext|crunch|hang/.test(t)) return "press";
     return "squat";
   }
   function pickSideLm(f) {
@@ -1552,7 +1593,7 @@
     if (L.shoulder && L.shoulder !== "ok" && (id === "ohp" || pattern === "vpress" && /ohp|dbPress/.test(id))) {
       return { prefer: "inclineDbPress", reason: "肩过顶或胸椎受限：避开严格直立杠铃过顶推，优先微上斜哑铃推举或固定推肩机。", cue: "不要强迫推到完全过顶；热身做面拉和胸椎伸展。" };
     }
-    if (L.hinge && L.hinge !== "ok" && (pattern === "hinge" || /rdl|dead|hinge/.test(id)) && id !== "legCurl" && id !== "hipThrust") {
+    if (L.hinge && L.hinge !== "ok" && (pattern === "hinge" || /rdl|dead|hinge/.test(id)) && id !== "legCurl" && id !== "hipThrust" && id !== "gluteBridge" && id !== "seatCurl" && id !== "lyingCurl") {
       return { prefer: "rackPull", reason: "髋铰链或腘绳肌受限：拉类下肢优先高位架上拉、六角杠，并配合腿弯举与臀桥，保护腰椎中立。", cue: "缩短行程，脊柱保持中立，不要为了摸到更低而弯腰。" };
     }
     return null;

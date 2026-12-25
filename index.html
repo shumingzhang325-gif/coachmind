@@ -899,6 +899,24 @@ details.kb-p[open] { border-color: rgba(201,164,92,0.5); }
 .fit-win { background: var(--gold-soft); border: 1px solid rgba(201,164,92,0.4); border-radius: 14px; padding: 12px 14px; margin: 0 0 12px; }
 .fit-win b { color: var(--gold-hi); }
 .fit-pack { width: 100%; min-height: 160px; border: 0; border-radius: 12px; background: var(--sunk); padding: 12px; font-size: 13px; line-height: 1.5; }
+.fit-detect { width: 100%; margin-top: 8px; }
+.lift-wrap { max-width: 100%; overflow-x: hidden; }
+.lift-meta { color: var(--muted); font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }
+.lift-stage { position: relative; background: #000; border: 1px solid var(--rule); aspect-ratio: 3 / 4; max-height: 68svh; width: 100%; overflow: hidden; margin-top: 10px; }
+.lift-stage video, .lift-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.lift-hud { position: absolute; left: 10px; right: 10px; top: 10px; display: flex; justify-content: space-between; gap: 8px; pointer-events: none; color: #EEE7D8; text-shadow: 0 1px 8px rgba(0,0,0,.7); }
+.lift-hud b { font-family: var(--num); font-size: 42px; font-weight: 400; }
+.lift-phase { position: absolute; left: 10px; right: 10px; bottom: 12px; text-align: center; background: rgba(238,231,216,.92); color: #0A0A0B; padding: 8px 10px; font-size: 15px; }
+.lift-idle { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; text-align: center; color: rgba(238,231,216,.7); font-size: 14px; }
+.lift-ctrl { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.lift-ctrl .btn { width: 100%; min-height: 46px; white-space: normal; line-height: 1.25; padding: 8px 6px; font-size: 14px; }
+.lift-card { background: var(--surface); border-radius: 16px; padding: 14px 16px; margin: 10px 0; min-width: 0; }
+.lift-card h3 { margin: 0 0 6px; font-size: 17px; }
+.lift-card p { color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
+.lift-relay { border: 1px solid rgba(201,164,92,.45); background: var(--gold-soft); }
+.lift-preview { width: 100%; height: auto; display: block; background: #000; border-radius: 12px; margin-top: 8px; }
+.lift-feel { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 8px; }
+.lift-feel button { min-height: 48px; border-radius: 12px; border: 1px solid var(--rule); background: transparent; font-size: 12px; padding: 6px 4px; line-height: 1.25; }
 .fit-scan { display: grid; gap: 10px; margin: 8px 0 14px; }
 .fit-step { background: var(--surface); border-radius: 16px; padding: 12px 14px; min-width: 0; }
 .fit-step .hd { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
@@ -1129,6 +1147,28 @@ details.kb-p[open] { border-color: rgba(201,164,92,0.5); }
   <div id="kbBody"></div>
 </section>
 
+<!-- 举铁实时检测 v2.9 -->
+<section class="view lift-wrap" id="v-lift">
+  <h2 class="big" id="liftTitle">实时动作检测</h2>
+  <p class="lead lift-meta" id="liftLead">点一次开始后走到器械前，入框稳定会自动开拍。阈值为经验值，需教练审核。</p>
+  <p class="lift-meta" id="liftSetup"></p>
+  <div class="lift-stage" id="liftStage">
+    <video id="liftCam" playsinline muted></video>
+    <canvas id="liftCanvas"></canvas>
+    <div class="lift-hud" id="liftHud" hidden><div><b id="liftReps">0</b> 次</div><div id="liftMetric"></div></div>
+    <div class="lift-phase" id="liftPhase" hidden>等待入框</div>
+    <div class="lift-idle" id="liftIdle">点“开始检测”打开摄像头并解锁语音</div>
+  </div>
+  <div class="lift-ctrl">
+    <button class="btn go" id="liftStart" type="button">开始检测</button>
+    <button class="btn" id="liftVoice" type="button" aria-pressed="true">语音：开</button>
+    <button class="btn" id="liftFlip" type="button">切换镜头</button>
+    <button class="btn" id="liftUpload" type="button">上传测试视频</button>
+  </div>
+  <input type="file" id="liftFile" accept="video/*" hidden>
+  <div id="liftAfter"></div>
+</section>
+
 <!-- 健身增肌闭环 -->
 <section class="view fit-wrap" id="v-fit">
   <h2 class="big">健身增肌</h2>
@@ -1255,6 +1295,7 @@ details.kb-p[open] { border-color: rgba(201,164,92,0.5); }
 <script src="session.js"></script>
 <script src="fitness.js"></script>
 <script src="food.js"></script>
+<script src="lift.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
