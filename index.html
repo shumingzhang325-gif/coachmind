@@ -2,6 +2,24 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
+<script>
+(function () {
+  var play = true;
+  try { if (sessionStorage.getItem("cm_intro") === "1") play = false; } catch (e) {}
+  try { if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) play = false; } catch (e) {}
+  if (/(?:\?|&|#)import_hr(?:=|&|$|\?)/.test(location.search + location.hash)) play = false;
+  document.documentElement.classList.add(play ? "cm-opening" : "cm-skip-opening");
+})();
+</script>
+<style>
+html.cm-opening, html.cm-opening body { background: #000 !important; }
+html.cm-opening #opening, html.cm-opening #opening[hidden] {
+  display: block !important; position: fixed !important; inset: 0 !important;
+  z-index: 200 !important; background: #000 !important; visibility: visible !important;
+}
+html.cm-opening:not(.cm-opening-out) body > :not(#opening) { visibility: hidden !important; }
+html.cm-skip-opening #opening, html.cm-skip-opening #opening[hidden] { display: none !important; }
+</style>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
