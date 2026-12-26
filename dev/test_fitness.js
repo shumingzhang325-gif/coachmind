@@ -540,7 +540,7 @@ console.log("\n举铁动作模式全量映射");
   const cov = LIFT.coverage(F.EX);
   check(cov.ok && cov.n === F.EX.length && !cov.missing.length, `增肌库 ${cov.n} 个动作全部映射到模式与主/复查视角`);
   const pats = new Set(F.EX.map(e => LIFT.configOf(e.id).pattern));
-  ["vpull", "hpull", "hpress", "vpress", "squat", "hinge", "iso"].forEach(p => check(pats.has(p), `模式 ${p} 有具体动作`));
+  ["vpull", "hpull", "hpush", "vpush", "squat", "hinge", "core", "unilateral"].forEach(p => check(pats.has(p), `模式 ${p} 有具体动作`));
   const named = ["pulldown", "widePulldown", "closePulldown", "pullup", "oneArmPulldown", "straightArm",
     "cableRow", "row", "dbRow", "tBarRow", "machineRow", "facePull",
     "bench", "dbBench", "inclineBench", "machineChest", "cableFly", "pecDeck", "dip",

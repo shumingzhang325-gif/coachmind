@@ -22,11 +22,20 @@
   const MP4BOX_SOURCES = ["mp4box.all.min.js", "https://registry.npmmirror.com/mp4box/0.5.2/files/dist/mp4box.all.min.js", "https://cdn.jsdelivr.net/npm/mp4box@0.5.2/dist/mp4box.all.min.js"];
   const WORK_LONG_SIDE = 1280;           // 处理分辨率：长边 1280 像素
   const MAX_SECONDS_WARN = 3;
-  const ACTION_NAME = { sprint: "短跑", clean: "高翻 / 抓举", general: "动作分析", live: "实时捕捉" };
+  const ACTION_NAME = { sprint: "短跑", clean: "高翻 / 抓举", general: "动作分析", live: "实时捕捉", move: "动作库分析" };
   function actionLabel(o) {
+    if (o && o.moveId && window.MOVES) { const m = MOVES.byId(o.moveId); if (m) return m.name; }
     if (o && o.action === "live" && o.drill && window.LIVE) { const d = LIVE.DRILLS.find(x => x.id === o.drill); if (d) return `实时　${d.name}`; }
+    if (o && o.action === "live" && o.drill && window.MOVES) { const m = MOVES.byId(o.drill); if (m) return `实时　${m.name}`; }
     if (o && o.sportId && window.SPORTLIB) { const s = SPORTLIB.byId(o.sportId), t = SPORTLIB.tech(o.sportId, o.techId); if (s && t) return `${s.name}　${t.name}`; }
     return ACTION_NAME[o && o.action] || "";
+  }
+  function engineActionOf(moveId, fallback) {
+    if (window.MOVES && moveId) {
+      const e = MOVES.engineOf(moveId);
+      if (e === "sprint" || e === "clean" || e === "general") return e;
+    }
+    return fallback || "general";
   }
 
   // ---------------- 工具 ----------------
@@ -141,10 +150,13 @@
   // ---------------- 新建分析 ----------------
   async function startNew(action, opts = {}) {
     for (const k of Object.keys(S)) delete S[k];
-    S.action = action; S.sportId = opts.sportId || null; S.techId = opts.techId || null;
-    $("newTitle").textContent = S.sportId ? actionLabel(S) : ACTION_NAME[action] + "分析";
-    $("markerField").hidden = action !== "sprint";
+    S.sportId = opts.sportId || null; S.techId = opts.techId || null;
+    S.moveId = opts.moveId || opts.techId || (action === "sprint" ? "sprint" : action === "clean" ? "clean" : "general");
+    S.action = engineActionOf(S.moveId, action);
+    $("newTitle").textContent = S.sportId ? actionLabel(S) : ((window.MOVES && MOVES.byId(S.moveId) && MOVES.byId(S.moveId).name) || ACTION_NAME[S.action] || "视频") + "分析";
+    $("markerField").hidden = S.action !== "sprint";
     $("fileInfo").innerHTML = ""; $("fpsBox").hidden = true; $("fileInput").value = ""; $("pickBox").hidden = false;
+    renderMovePicker();
     await renderAthleteSelect(opts.athleteId);
     show("new");
   }
@@ -262,9 +274,16 @@
     }
     S.fpsReal = fps; S.athleteId = sel; S.athleteName = $("athleteSel").selectedOptions[0].textContent;
     localStorage.setItem("cm_lastAthlete", sel);
-    S.fitAnthro = null;
-    if (window.FITNESS && sel) {
-      dbGet("athletes", sel).then(ath => { if (ath && ath.fitness) S.fitAnthro = ath.fitness.anthro || (ath.fitness.posture && ath.fitness.posture.anthro) || null; }).catch(() => {});
+    S.fitAnthro = null; S.fitLimits = null; S.fitInjuries = null; S.fitProfile = null;
+    if (sel) {
+      dbGet("athletes", sel).then(ath => {
+        if (!ath) return;
+        S.fitInjuries = ath.injuries || [];
+        if (ath.fitness && window.FITNESS) {
+          const fp = FITNESS.sanitizeProfile(ath.fitness);
+          S.fitProfile = fp; S.fitAnthro = fp.anthro || null; S.fitLimits = FITNESS.limitsOf(fp);
+        }
+      }).catch(() => {});
     }
     S.markerDist = Number($("markerDist").value) || null;
     S.calibPts = []; S.phase = "range";
@@ -328,6 +347,16 @@
       cctx.strokeRect(tx - side / 2, ty - side / 2, side, side);
       cctx.beginPath(); cctx.moveTo(tx - lw * 5, ty); cctx.lineTo(tx + lw * 5, ty); cctx.moveTo(tx, ty - lw * 5); cctx.lineTo(tx, ty + lw * 5); cctx.stroke();
     }
+    if (window.MOVES && S.moveId) {
+      const gde = MOVES.cameraGuide(S.moveId);
+      cctx.save();
+      cctx.strokeStyle = "rgba(201,164,92,0.45)"; cctx.lineWidth = lw;
+      const cx = S.W * 0.5, top = S.H * 0.12, bot = S.H * 0.92, w = S.W * (gde.view === "front" || gde.view === "back" ? 0.28 : 0.16);
+      cctx.strokeRect(cx - w, top, w * 2, bot - top);
+      cctx.fillStyle = "rgba(201,164,92,0.85)"; cctx.font = `${Math.round(lw * 8)}px sans-serif`;
+      cctx.fillText((gde.viewName || "") + "引导框", cx - w, top - lw * 2);
+      cctx.restore();
+    }
     if (S.phase === "calib") {
       S.calibPts.forEach((p, i) => {
         cctx.fillStyle = "#C9A45C"; cctx.strokeStyle = "#fff";
@@ -369,7 +398,7 @@
       $("skipCalib").hidden = false; $("skipCalib").textContent = S.target ? "不用框，分析整个画面" : "跳过，分析整个画面";
       $("undoPt").textContent = "重新选";
       $("calibRuler").style.pointerEvents = "none"; $("calibRuler").style.opacity = "0.45";
-      $("calibNext").textContent = S.action === "general" ? "开始分析" : "下一步：标定";
+      $("calibNext").textContent = (S.action === "general" || S.action === "move") ? "开始分析" : "下一步：标定";
       $("calibNext").disabled = !S.target;
       calibText(); return;
     }
@@ -377,13 +406,13 @@
     $("calibTitle").textContent = range ? "选择片段" : (S.action === "sprint" ? "标定距离" : "标定杠铃片");
     $("calibHint").textContent = range ? "拖动时间尺，把起点设在运动员入画前、终点设在出画后。高翻的终点设在接杠站稳后。"
       : S.action === "sprint" ? `在画面上依次点两个标志桶的底部（间距 ${S.markerDist} 米）。不标定也能算触地时间，但算不了步长和速度。`
-      : S.calibPts.length === 0 ? "先点杠铃片的中心。" : S.calibPts.length === 1 ? "再点杠铃片的边缘。" : "绿圈应该正好套住杠铃片。不对就撤销重点。";
+      : S.calibPts.length === 0 ? "先点杠铃片的中心。不标定也可以分析，杠铃轨迹会改用双手腕中点。" : S.calibPts.length === 1 ? "再点杠铃片的边缘。" : "绿圈应该正好套住杠铃片。不对就撤销重点。";
     $("rangeControls").hidden = !range; $("calibControls").hidden = range;
-    $("skipCalib").hidden = S.action !== "sprint";
+    $("skipCalib").hidden = S.action !== "sprint" && S.action !== "clean";
     $("calibRuler").style.pointerEvents = range ? "" : "none";
     $("calibRuler").style.opacity = range ? "1" : "0.45";
     $("calibNext").textContent = range ? "下一步：选择运动员" : "开始分析";
-    $("calibNext").disabled = !range && ((S.action === "clean" && S.calibPts.length < 2) || (S.action === "sprint" && S.calibPts.length === 1));
+    $("calibNext").disabled = !range && (S.action === "sprint" && S.calibPts.length === 1);
     calibText();
   }
   $("calibScrub").oninput = async e => {
@@ -448,14 +477,15 @@
   }
   $("undoPt").onclick = () => { if (S.phase === "pick") { S.target = null; } else S.calibPts.pop(); drawCalib(); updateCalibUI(); };
   $("skipCalib").onclick = async () => {
-    if (S.phase === "pick") { S.target = null; if (S.action === "general") { runAnalysis(); return; } S.phase = "calib"; S.calibPts = []; await enterCalib(); return; }
+    if (S.phase === "pick") { S.target = null; if (S.action === "general" || S.action === "move") { runAnalysis(); return; } S.phase = "calib"; S.calibPts = []; await enterCalib(); return; }
     S.calibPts = []; runAnalysis();
   };
   $("roiSize").oninput = e => { S.roiFrac = Number(e.target.value) / 100; drawCalib(); };
   $("calibNext").onclick = async () => {
     if (S.phase === "range") { S.phase = "pick"; S.target = null; S.roiFrac = S.roiFrac || 0.35; $("roiSize").value = Math.round(S.roiFrac * 100); await enterCalib(); return; }
-    if (S.phase === "pick") { if (S.action === "general") { S.calibPts = []; runAnalysis(); return; } S.phase = "calib"; S.calibPts = []; await enterCalib(); return; }
+    if (S.phase === "pick") { if (S.action === "general" || S.action === "move") { S.calibPts = []; runAnalysis(); return; } S.phase = "calib"; S.calibPts = []; await enterCalib(); return; }
     if (S.action === "sprint" && S.calibPts.length === 1) { toast("还差一个标志桶"); return; }
+    if (S.action === "clean" && S.calibPts.length < 2) { S.calibPts = []; }
     runAnalysis();
   };
 
@@ -720,7 +750,9 @@
     }
     $("procStage").hidden = false;
     const N = Math.max(2, Math.round((S.end - S.start) * S.fpsFile));
-    const pose = new Array(N).fill(null), bar = S.action === "clean" ? new Array(N).fill([NaN, NaN]) : null;
+    const pose = new Array(N).fill(null), world = new Array(N).fill(null);
+    const usePlate = S.action === "clean" && S.calibPts && S.calibPts.length === 2;
+    const bar = usePlate ? new Array(N).fill([NaN, NaN]) : null;
     let tracker = null, lastMT = null, dupes = 0;
     const runBase = lmClock + 1000;
     const t0 = performance.now();
@@ -748,7 +780,8 @@
       prevSig = sd;
       let ts = Math.max(lmClock + 1, runBase + Math.round(i * 1000 / S.fpsReal)); lmClock = ts;
       try {
-        let cands = [];
+        let cands = [], worlds = [];
+        const packWorld = w => w ? w.map(p => [p.x, p.y, p.visibility == null ? 1 : p.visibility, p.z]) : null;
         if (S.target) {
           const side = Math.min(tside, S.W, S.H);
           const sx = Math.max(0, Math.min(S.W - side, tcx - side / 2)), sy = Math.max(0, Math.min(S.H - side, tcy - side / 2));
@@ -756,26 +789,31 @@
           rctx.drawImage(hiddenVideo, sx * kv, sy * kv, side * kv, side * kv, 0, 0, CROP, CROP);
           const r = lm.detectForVideo(rc, ts);
           cands = (r.landmarks || []).map(l => l.map(p => [sx + p.x * side, sy + p.y * side, p.visibility == null ? 1 : p.visibility]));
+          worlds = (r.worldLandmarks || []).map(packWorld);
         } else {
           const r = lm.detectForVideo(pc, ts);
           cands = (r.landmarks || []).map(l => l.map(p => [p.x * S.W, p.y * S.H, p.visibility == null ? 1 : p.visibility]));
+          worlds = (r.worldLandmarks || []).map(packWorld);
         }
         const hipOf = f => [(f[23][0] + f[24][0]) / 2, (f[23][1] + f[24][1]) / 2];
         const heightOf = f => { const ys = f.map(p => p[1]); return Math.max(...ys) - Math.min(...ys); };
         // 按“预测位置”选人：上一帧位置 + 速度。站着不动的旁观者不会和预测一致
         const base = S.target ? [tcx, tcy] : prevHip;
         const pred = base ? [base[0] + tvx, base[1] + tvy] : null;
-        let best = null, ambiguous = false;
+        let best = null, bestI = -1, ambiguous = false;
         if (cands.length) {
           if (pred) {
             const cost = f => Math.hypot(hipOf(f)[0] - pred[0], hipOf(f)[1] - pred[1]) + (prevH ? 0.5 * Math.abs(heightOf(f) - prevH) : 0);
-            const sorted = cands.slice().sort((x, y) => cost(x) - cost(y));
-            best = sorted[0];
-            if (sorted[1]) { const c0 = cost(sorted[0]), c1 = cost(sorted[1]); ambiguous = c1 < 1.5 * c0 + 2 && c1 < 0.5 * (prevH || heightOf(best)); }
-          } else best = cands.reduce((b, f) => (heightOf(f) > heightOf(b) ? f : b));
+            const order = cands.map((f, idx) => ({ f, idx })).sort((x, y) => cost(x.f) - cost(y.f));
+            best = order[0].f; bestI = order[0].idx;
+            if (order[1]) { const c0 = cost(order[0].f), c1 = cost(order[1].f); ambiguous = c1 < 1.5 * c0 + 2 && c1 < 0.5 * (prevH || heightOf(best)); }
+          } else {
+            bestI = 0; best = cands[0];
+            cands.forEach((f, idx) => { if (heightOf(f) > heightOf(best)) { best = f; bestI = idx; } });
+          }
         }
         if (best) {
-          pose[i] = best;
+          pose[i] = best; world[i] = worlds[bestI] || null;
           const h = hipOf(best), bh = heightOf(best);
           if (base && !ambiguous) { tvx = 0.5 * (h[0] - base[0]) + 0.5 * tvx; tvy = 0.5 * (h[1] - base[1]) + 0.5 * tvy; }
           if (S.target) {
@@ -808,7 +846,13 @@
       }
     }
     S.processing = false;
-    S.pose = pose; S.bar = bar; S.N = N; S.dupes = dupes; S.sameFrames = sameFrames;
+    if (window.MOVES) {
+      const explosive = S.moveId && MOVES.byId(S.moveId) && (MOVES.byId(S.moveId).pattern === "olympic" || MOVES.byId(S.moveId).pattern === "sprint_jump");
+      const sm = MOVES.smoothSequence(pose, S.fpsReal, { explosive });
+      for (let i = 0; i < pose.length; i++) pose[i] = sm.frames[i];
+      S.occluded = sm.occluded;
+    }
+    S.pose = pose; S.world = world; S.bar = bar; S.N = N; S.dupes = dupes; S.sameFrames = sameFrames;
     S.detectedRatio = pose.filter(Boolean).length / Math.max(1, N);
     const detected = pose.filter(Boolean).length / N;
     computeResult(detected);
@@ -823,7 +867,7 @@
     if (S.action === "sprint" && S.calibPts.length === 2 && S.markerDist) {
       const [a, b] = S.calibPts; scale = S.markerDist / Math.hypot(b[0] - a[0], b[1] - a[1]);
     }
-    if (S.action === "clean") { const [c, e] = S.calibPts; scale = CM.PLATE_DIAMETER_M / (2 * Math.hypot(e[0] - c[0], e[1] - c[1])); }
+    if (S.action === "clean" && S.calibPts && S.calibPts.length === 2) { const [c, e] = S.calibPts; scale = CM.PLATE_DIAMETER_M / (2 * Math.hypot(e[0] - c[0], e[1] - c[1])); }
     const dupRatio = S.N ? (S.sameFrames || 0) / S.N : 0;
     let fpsNote = null;
     if (dupRatio > 0.2 && S.fpsReal > S.fpsFile * 1.5) {
@@ -833,13 +877,28 @@
     const fs = S.fpsReal;
     S.scale = scale;
     S.result = S.action === "sprint" ? CM.analyzeSprint(S.pose, fs, TH, scale)
-      : S.action === "general" ? CM.analyzeGeneral(S.pose, fs, TH)
-      : CM.analyzeClean(S.bar, fs, scale, TH, detected > 0.5 ? S.pose : null);
+      : (S.action === "clean" && S.bar && S.calibPts && S.calibPts.length === 2) ? CM.analyzeClean(S.bar, fs, scale, TH, detected > 0.5 ? S.pose : null)
+      : CM.analyzeGeneral(S.pose, fs, TH);
     if (fpsNote) S.result.notes.unshift(fpsNote);
     if (detected < 0.8) S.result.notes.unshift(`只有 ${Math.round(detected * 100)}% 的帧识别到人体，结果可能不完整。检查光线、遮挡和人物大小。`);
     if (S.dupes > S.N * 0.03) S.result.notes.unshift(`有 ${S.dupes} 帧读取重复，时间类指标可能偏差。`);
     if (S.fpsReal < 100) S.result.notes.unshift(`按 ${S.fpsReal} fps 计算，时间类指标误差较大。`);
     S.hits = CM.matchCards(S.result, TH, CARDS);
+    attachMoveReport();
+  }
+  function athleteProfileOf() {
+    return S.fitProfile || { anthro: S.fitAnthro, limits: S.fitLimits, injuries: S.fitInjuries };
+  }
+  function attachMoveReport() {
+    if (!window.MOVES || !S.pose) return;
+    const profile = athleteProfileOf();
+    S.moveReport = MOVES.analyzeMove(S.pose, S.world, S.fpsReal, S.moveId || (S.action === "sprint" ? "sprint" : S.action === "clean" ? "clean" : "general"), { scale: S.scale, profile });
+    if (!S.bar && S.moveReport.bar && S.moveReport.bar.path) S.bar = S.moveReport.bar.path;
+    (S.moveReport.notes || []).forEach(n => { if (S.result && S.result.notes && !S.result.notes.includes(n)) S.result.notes.push(n); });
+    if (S.result && S.moveReport.metrics) Object.assign(S.result.summary, {
+      knee_min_deg: S.result.summary.knee_min_deg ?? S.moveReport.metrics.knee_min_deg,
+      trunk_lean_max_deg: S.result.summary.trunk_lean_max_deg ?? S.moveReport.metrics.trunk_max_deg,
+    });
   }
 
   // ---------------- 绘制叠加层 ----------------
@@ -898,7 +957,8 @@
     const R = S.result;
     const hitMetrics = new Set(S.hits.map(h => h.condition.metric));
     const d = new Date(S.date || Date.now());
-    const [k0, k1, k2] = BOARD[S.action === "general" && R.summary.jump_height_cm == null ? "generalNoJump" : S.action === "sprint" && R.summary.contact_time_s == null && R.summary.cadence_spm != null ? "sprintNoContact" : S.action];
+    const boardAct = (S.action === "clean" && (R.summary.peak_bar_velocity_mps == null) && R.summary.jump_height_cm == null && R.summary.knee_min_deg != null) ? "general" : S.action;
+    const [k0, k1, k2] = BOARD[boardAct === "general" && R.summary.jump_height_cm == null ? "generalNoJump" : boardAct === "sprint" && R.summary.contact_time_s == null && R.summary.cadence_spm != null ? "sprintNoContact" : boardAct] || BOARD.generalNoJump;
     const cell = k => { const v = R.summary[k]; const [name, unit] = CM.LABELS[k] || [k, ""]; return { v: v == null ? "–" : CM.fmt(v, unit), unit: v == null ? "" : unit, name, hit: hitMetrics.has(k) }; };
     const m0 = cell(k0), m1 = cell(k1), m2 = cell(k2);
     $("board").innerHTML = `<div class="who"><span>${esc(S.athleteName || "")}　${esc(actionLabel(S))}</span><span class="n">${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}</span></div>
@@ -936,6 +996,8 @@
       $("rePick").onclick = async () => { S.phase = "pick"; S.target = null; show("calib"); await enterCalib(); };
     }
     $("toPlanBtn").hidden = !S.hits.length || !S.athleteId;
+    renderMoveLayers();
+    if ($("feelRow")) $("feelRow").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.feel === (S.feel || "")));
     if (window.FITNESS && S.sportId === "hypertrophy") {
       const notes = FITNESS.videoFeedback(S.techId, R.summary || {}, S.fitAnthro || null);
       const box = document.createElement("div"); box.className = "msg ok";
@@ -1141,7 +1203,8 @@
     const R = S.result;
     const rec = {
       id: S.savedId || Date.now(), date: S.date || new Date().toISOString(),
-      athleteId: S.athleteId, athleteName: S.athleteName, action: S.action, sportId: S.sportId || null, techId: S.techId || null, checks: S.checks || {},
+      athleteId: S.athleteId, athleteName: S.athleteName, action: S.action, moveId: S.moveId || null, sportId: S.sportId || null, techId: S.techId || null, checks: S.checks || {},
+      layers: S.moveReport && S.moveReport.layers || null, evidence: S.evidenceText || null, aiText: S.aiText || null,
       jumps: (S.result.jumps || []).map(j => Object.assign({}, j)), fileName: S.file ? S.file.name : S.fileName,
       fpsReal: S.fpsReal, N: S.N, summary: R.summary, contactMethod: R.contactMethod || null, confirmed: !!(R.manual || R.manualJump), tilt: R.tilt ?? null, depthDrift: R.depthDrift ?? null, steps: R.steps || null, notes: R.notes || [],
       hits: S.hits.map(h => h.id), verdicts: S.verdicts, coachNote: $("coachNote").value.trim(),
@@ -1176,8 +1239,9 @@
     const rec = (await dbAll("analyses")).find(a => a.id === id);
     if (!rec) return;
     for (const k of Object.keys(S)) delete S[k];
-    Object.assign(S, { action: rec.action, sportId: rec.sportId, techId: rec.techId, checks: Object.assign({}, rec.checks || {}), athleteId: rec.athleteId, athleteName: rec.athleteName, fpsReal: rec.fpsReal, N: rec.N,
-      savedId: rec.id, date: rec.date, verdicts: Object.assign({}, rec.verdicts), coachNote: rec.coachNote, fileName: rec.fileName, savedSeries: rec.series, physio: rec.physio || null });
+    Object.assign(S, { action: rec.action, moveId: rec.moveId || rec.techId || rec.action, sportId: rec.sportId, techId: rec.techId, checks: Object.assign({}, rec.checks || {}), athleteId: rec.athleteId, athleteName: rec.athleteName, fpsReal: rec.fpsReal, N: rec.N,
+      savedId: rec.id, date: rec.date, verdicts: Object.assign({}, rec.verdicts), coachNote: rec.coachNote, fileName: rec.fileName, savedSeries: rec.series, physio: rec.physio || null, evidenceText: rec.evidence || "", aiText: rec.aiText || "" });
+    if (rec.layers) S.moveReport = { layers: rec.layers, notes: [], metrics: rec.summary || {}, move: window.MOVES ? MOVES.byId(S.moveId) : null };
     const series = rec.series || {};
     S.result = { action: rec.action, fps: rec.fpsReal, contactMethod: rec.contactMethod || null, depthDrift: rec.depthDrift ?? null, manual: !!rec.confirmed, summary: rec.summary, steps: rec.steps, notes: rec.notes, events: series.events || {}, series, jumps: rec.jumps || [] };
     if (rec.action === "general" && series.knee) S.N = series.knee.length;
@@ -2148,10 +2212,20 @@
   }
   function renderLiveDrills() {
     const D = LIVE.DRILLS.find(d => d.id === LV.drill);
+    const M = window.MOVES && MOVES.byId(LV.drill);
     $("liveDrills").innerHTML = LIVE.DRILLS.map(d => `<button aria-pressed="${d.id === LV.drill}" data-d="${d.id}">${esc(d.name)}</button>`).join("");
     $("liveDrills").querySelectorAll("button").forEach(b => b.onclick = () => { if (LV.running) return toast("先点“结束”再换动作"); LV.drill = b.dataset.d; renderLiveDrills(); $("liveSummary").innerHTML = ""; });
-    $("liveSetup").innerHTML = `<b>${D.view === "side" ? "侧面拍摄" : D.view === "front" ? "正面拍摄" : "侧面或正面"}</b>　${esc(D.setup)}`;
-    $("liveUnit").textContent = D.unit;
+    if (window.MOVES) renderLiveMoveList();
+    if (D) {
+      $("liveSetup").innerHTML = `<b>${D.view === "side" ? "侧面拍摄" : D.view === "front" ? "正面拍摄" : "侧面或正面"}</b>　${esc(D.setup)}`;
+      $("liveUnit").textContent = D.unit;
+    } else if (M) {
+      $("liveSetup").innerHTML = `<b>${esc(M.viewName)}</b>　${esc(M.guide)}`;
+      $("liveUnit").textContent = "次";
+    }
+    if ($("liveGuide") && M) $("liveGuide").textContent = `${M.viewName}：${M.guide} ${M.relay}`;
+    if (M) setCamFrame($("liveFrame"), M.view, M.viewName);
+    else if (D) setCamFrame($("liveFrame"), D.view === "front" ? "front" : "side", D.view === "front" ? "正面" : "正侧面");
   }
   function speak(text) {
     if (!LV.voice || !text || !("speechSynthesis" in window)) return;
@@ -2180,7 +2254,9 @@
     $("liveStage").classList.toggle("mirror", LV.facing === "user");
     idle.hidden = true; $("liveHud").hidden = false;
     $("liveStart").disabled = false; $("liveStart").textContent = "结束"; $("liveSummary").innerHTML = "";
-    LV.session = LIVE.Session(LV.drill); LV.smoother = LIVE.Smoother();
+    LV.liftMode = !(LIVE.DRILLS.find(d => d.id === LV.drill));
+    LV.session = LV.liftMode && window.LIFT ? LIFT.Session(LV.drill, { view: (window.MOVES && MOVES.byId(LV.drill) && MOVES.byId(LV.drill).view) || "side" }) : LIVE.Session(LV.drill);
+    LV.smoother = window.MOVES ? MOVES.Smoother({ explosive: LV.drill === "cmj" || (MOVES.byId(LV.drill) && MOVES.byId(LV.drill).pattern === "olympic") }) : LIVE.Smoother();
     LV.running = true; LV.t0 = performance.now(); LV.n = 0; LV.fpsT = LV.t0; LV.fpsN = 0; LV.lastReps = 0; LV.lastSpoken = "";
     const step = () => {
       if (!LV.running) return;
@@ -2202,10 +2278,23 @@
       const inView = p => p.x > -0.02 && p.x < 1.02 && p.y > -0.02 && p.y < 1.02;
       const cands = (r.landmarks || []).map(l => l.map(p => [p.x * W, p.y * H, inView(p) ? (p.visibility == null ? 1 : p.visibility) : 0]));
       const hgt = f => { const ys = f.map(p => p[1]); return Math.max(...ys) - Math.min(...ys); };
-      if (cands.length) frame = cands.reduce((b, f) => (hgt(f) > hgt(b) ? f : b));   // 画面里最大的人
+      let bestI = -1;
+      if (cands.length) { bestI = 0; cands.forEach((f, i) => { if (hgt(f) > hgt(cands[bestI])) bestI = i; }); frame = cands[bestI]; }   // 画面里最大的人
+      if (frame && window.MOVES) frame = MOVES.filterVisibility(frame).frame;
+      const packW = w => w ? w.map(p => [p.x, p.y, p.visibility == null ? 1 : p.visibility, p.z]) : null;
+      LV.world = bestI >= 0 && r.worldLandmarks && r.worldLandmarks[bestI] ? packW(r.worldLandmarks[bestI]) : null;
+      if (LV.world && window.MOVES) LV.world = MOVES.filterVisibility(LV.world).frame;
     } catch (e) { $("liveWarn").textContent = "识别出错：" + errText(e); return; }
     const sm = frame ? LV.smoother.push(frame, t) : null;
+    LV.lastLm = sm;
     const st = LV.session.push(sm, t);
+    if (LV.liftMode) {
+      $("liveReps").textContent = String(st.reps || 0);
+      $("liveMetric").textContent = (st.faults && st.faults.length ? st.faults[st.faults.length - 1].cue : "按推荐机位完成动作");
+      (st.speak || []).forEach(txt => speak(txt));
+      drawLive(cv, sm, { cue: "", features: {} });
+      return;
+    }
     drawLive(cv, sm, st);
     // 帧率
     LV.fpsN++; if (now - LV.fpsT > 1000) { LV.fps = LV.fpsN * 1000 / (now - LV.fpsT); LV.fpsN = 0; LV.fpsT = now; $("liveFps").textContent = `识别 ${LV.fps.toFixed(0)} 帧/秒${LV.fps < 15 ? "（偏低：跳高、步频误差会变大）" : ""}`; }
@@ -2222,7 +2311,11 @@
   function liveMetricHtml(st) {
     const F = st.features || {}, L = st.last;
     switch (LV.drill) {
-      case "squat": return `膝角 <b>${fmt(F.knee)}°</b><br>躯干 ${fmt(F.trunk)}°　小腿 ${fmt(F.shin)}°${L ? `<br>上一次最低 ${fmt(L.knee)}°` : ""}`;
+      case "squat": {
+        const k3 = window.MOVES && LV.world && LV.lastLm ? MOVES.jointAngle(LV.lastLm, LV.world, 23, 25, 27) : null;
+        const kneeTxt = k3 && Number.isFinite(k3.deg) ? `${fmt(k3.deg)}°（3D）` : `${fmt(F.knee)}°`;
+        return `膝角 <b>${kneeTxt}</b><br>躯干 ${fmt(F.trunk)}°　小腿 ${fmt(F.shin)}°${L ? `<br>上一次最低 ${fmt(L.knee)}°` : ""}`;
+      }
       case "squatFront": return `膝内扣 左 ${fmt(F.valgusL, 2)}　右 ${fmt(F.valgusR, 2)}${L ? `<br>上一次最大 ${fmt(Math.max(L.valgusL, L.valgusR), 2)}` : ""}`;
       case "cmj": return st.airborne ? `<b>腾空</b>` : L ? `上一跳 <b>${fmt(L.height * 100)}</b> 厘米<br>腾空 ${fmt(L.flight, 3)} s　落地膝角 ${fmt(L.landKnee)}°` : "准备好就跳";
       case "highknee": return `左腿 ${fmt(F.thighL)}°　右腿 ${fmt(F.thighR)}°${L ? `<br>上一步 ${fmt(L.thigh)}°` : ""}`;
@@ -2258,7 +2351,12 @@
     $("liveCue").classList.remove("on"); $("liveWarn").textContent = "";
     const cv = $("liveCanvas"); cv.getContext("2d").clearRect(0, 0, cv.width, cv.height);
     if ("speechSynthesis" in window) { try { speechSynthesis.cancel(); } catch (e) { /* 忽略 */ } }
-    if (showSum && wasRunning && LV.session) renderLiveSummary(LV.session.summary(), true);
+    if (showSum && wasRunning && LV.session) {
+      if (LV.liftMode) {
+        const r = LV.session.result ? LV.session.result() : LV.session.forceSettle();
+        $("liveSummary").innerHTML = `<div class="msg"><b>${esc((window.MOVES && MOVES.byId(LV.drill) && MOVES.byId(LV.drill).name) || LV.drill)}</b><br>完成 ${r.reps || 0} 次　稳定度 ${r.stability ?? "–"}　对称性 ${r.symmetry ?? "–"}${(window.MOVES && MOVES.byId(LV.drill) ? "<br>" + esc(MOVES.byId(LV.drill).relay) : "")}</div>`;
+      } else renderLiveSummary(LV.session.summary(), true);
+    }
   }
   // 汇总：指标、每一次的记录、主要问题 + 提示语 + 背后的原理；可以保存到训练记录
   function renderLiveSummary(S, canSave) {
@@ -3198,6 +3296,8 @@
     $("liftTitle").textContent = cfg.name;
     $("liftLead").textContent = `${cfg.patternName}　主推荐${LIFT.viewName(cfg.primaryView)}，复查${LIFT.viewName(cfg.secondaryView)}。监测：${cfg.metrics.join("、")}。`;
     $("liftSetup").textContent = `当前机位：${LIFT.viewName(LF.view || cfg.primaryView)}。点一次开始后走到器械位置，入框并保持准备姿态约 1.5 秒会自动开始；停顿约 4 秒或离开画面后自动结算。每组最多语音纠正 1–2 句。`;
+    const M = window.MOVES && MOVES.byId(LF.exId);
+    setCamFrame($("liftFrame"), (M && M.view) || cfg.primaryView, (M && M.viewName) || LIFT.viewName(LF.view || cfg.primaryView));
   }
   async function openLift(exId, opts = {}) {
     if (!window.LIFT) { toast("检测模块未加载"); return; }
@@ -3254,11 +3354,18 @@
       const inView = p => p.x > -0.02 && p.x < 1.02 && p.y > -0.02 && p.y < 1.02;
       const cands = (r.landmarks || []).map(l => l.map(p => [p.x * W, p.y * H, inView(p) ? (p.visibility == null ? 1 : p.visibility) : 0]));
       const hgt = f => { const ys = f.map(p => p[1]); return Math.max(...ys) - Math.min(...ys); };
-      if (cands.length) frame = cands.reduce((b, f) => (hgt(f) > hgt(b) ? f : b));
+      let bestI = -1;
+      if (cands.length) { bestI = 0; cands.forEach((f, i) => { if (hgt(f) > hgt(cands[bestI])) bestI = i; }); frame = cands[bestI]; }
+      if (frame && window.MOVES) frame = MOVES.filterVisibility(frame).frame;
+      const packW = w => w ? w.map(p => [p.x, p.y, p.visibility == null ? 1 : p.visibility, p.z]) : null;
+      LF.world = bestI >= 0 && r.worldLandmarks && r.worldLandmarks[bestI] ? packW(r.worldLandmarks[bestI]) : null;
+      if (LF.world && window.MOVES) LF.world = MOVES.filterVisibility(LF.world).frame;
     } catch (e) { return; }
-    LF.lastLm = frame;
-    const st = LF.session.push(frame, t);
-    drawLift(cv, frame);
+    if (!LF.smoother && window.MOVES) LF.smoother = MOVES.Smoother({ explosive: true });
+    const sm = frame && LF.smoother ? LF.smoother.push(frame, t) : frame;
+    LF.lastLm = sm;
+    const st = LF.session.push(sm, t);
+    drawLift(cv, sm);
     $("liftReps").textContent = String(st.reps || 0);
     $("liftPhase").textContent = liftPhaseText(st.phase);
     $("liftMetric").textContent = st.stopHint ? "建议止步" : (st.faults && st.faults.length ? st.faults[st.faults.length - 1].cue : "");
@@ -3425,6 +3532,154 @@
   if ($("liftVoice")) $("liftVoice").onclick = () => { LF.voice = !LF.voice; $("liftVoice").setAttribute("aria-pressed", LF.voice); $("liftVoice").textContent = "语音：" + (LF.voice ? "开" : "关"); if (!LF.voice && "speechSynthesis" in window) speechSynthesis.cancel(); };
   if ($("liftUpload")) $("liftUpload").onclick = () => { $("liftFile").onchange = () => runLiftVideo($("liftFile").files[0]); $("liftFile").value = ""; $("liftFile").click(); };
   document.addEventListener("visibilitychange", () => { if (document.hidden && LF.running) stopLift(true); });
+
+  // ---------------- v3.0 动作选择器、四层报告、证据包与 DeepSeek ----------------
+  function fillPatternSelect(sel, withEmpty) {
+    if (!sel || !window.MOVES) return;
+    const keep = sel.value;
+    sel.innerHTML = (withEmpty ? `<option value="">全部类型</option>` : "") + Object.values(MOVES.PATTERNS).map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("");
+    if (keep && [...sel.options].some(o => o.value === keep)) sel.value = keep;
+  }
+  function renderMovePicker() {
+    if (!window.MOVES || !$("moveList")) return;
+    fillPatternSelect($("movePattern"), true);
+    fillPatternSelect($("customPattern"), false);
+    const muscles = ["股四头", "臀", "腘绳", "胸", "背", "肩", "核心", "肱"];
+    const equips = ["杠铃", "哑铃", "徒手", "绳索", "弹力"];
+    if ($("moveMuscle") && $("moveMuscle").options.length < 3) $("moveMuscle").innerHTML = `<option value="">全部肌群</option>` + muscles.map(x => `<option value="${x}">${x}</option>`).join("");
+    if ($("moveEquip") && $("moveEquip").options.length < 3) $("moveEquip").innerHTML = `<option value="">全部器械</option>` + equips.map(x => `<option value="${x}">${x}</option>`).join("");
+    const q = $("moveSearch") ? $("moveSearch").value : "";
+    const list = MOVES.search(q, { pattern: $("movePattern") && $("movePattern").value, muscle: $("moveMuscle") && $("moveMuscle").value, equip: $("moveEquip") && $("moveEquip").value });
+    $("moveList").innerHTML = list.slice(0, 80).map(m => `<button type="button" data-id="${esc(m.id)}" aria-pressed="${m.id === S.moveId}"><b>${esc(m.name)}</b><small>${esc(m.patternName)}　${esc(m.muscles || "")}　${esc(m.viewName)}</small></button>`).join("") || `<p class="lead" style="padding:12px">没有匹配的动作</p>`;
+    $("moveList").querySelectorAll("button[data-id]").forEach(b => b.onclick = () => pickMove(b.dataset.id));
+    const cur = MOVES.byId(S.moveId);
+    if ($("moveNow")) $("moveNow").textContent = cur ? `当前：${cur.name}　${cur.patternName}` : "请选择动作";
+    if ($("moveGuide") && cur) $("moveGuide").textContent = `${cur.viewName}：${cur.guide} ${cur.relay}`;
+    if (cur) setCamFrame($("calibFrame"), cur.view, cur.viewName);
+    renderCustomList();
+  }
+  function setCamFrame(el, view, label) {
+    if (!el) return;
+    el.dataset.view = view || "side";
+    el.dataset.label = label || "推荐机位";
+  }
+  function pickMove(id) {
+    if (!window.MOVES) return;
+    const m = MOVES.byId(id); if (!m) return;
+    S.moveId = id; S.action = engineActionOf(id, "general");
+    $("newTitle").textContent = m.name + "分析";
+    if ($("markerField")) $("markerField").hidden = S.action !== "sprint";
+    renderMovePicker();
+  }
+  function renderCustomList() {
+    if (!$("customList") || !window.MOVES) return;
+    const list = MOVES.loadCustom();
+    $("customList").innerHTML = list.map(c => `<div class="row" style="margin-top:8px"><span>${esc(c.name)}</span><button class="btn sm" type="button" data-edit="${esc(c.id)}">编辑</button><button class="btn sm quiet" type="button" data-del="${esc(c.id)}">删除</button></div>`).join("");
+    $("customList").querySelectorAll("[data-del]").forEach(b => b.onclick = () => {
+      MOVES.removeCustom(b.dataset.del);
+      if ($("moveSearch")) $("moveSearch").value = "";
+      if (S.moveId === b.dataset.del) pickMove("general"); else renderMovePicker();
+    });
+    $("customList").querySelectorAll("[data-edit]").forEach(b => b.onclick = () => {
+      const c = MOVES.loadCustom().find(x => x.id === b.dataset.edit); if (!c) return;
+      $("customName").value = c.name; $("customPattern").value = c.pattern; $("customEquip").value = c.equip || ""; $("customMuscles").value = c.muscles || "";
+      $("customSave").dataset.edit = c.id;
+    });
+  }
+  function renderLiveMoveList() {
+    if (!$("liveMoveList") || !window.MOVES) return;
+    fillPatternSelect($("liveMovePattern"), true);
+    const q = $("liveMoveSearch") ? $("liveMoveSearch").value : "";
+    const searching = !!(q || ($("liveMovePattern") && $("liveMovePattern").value));
+    $("liveMoveList").hidden = !searching;
+    if (!searching) return;
+    const list = MOVES.search(q, { pattern: $("liveMovePattern") && $("liveMovePattern").value });
+    $("liveMoveList").innerHTML = list.slice(0, 40).map(m => `<button type="button" data-id="${esc(m.id)}" aria-pressed="${m.id === LV.drill}"><b>${esc(m.name)}</b><small>${esc(m.patternName)}　${esc(m.viewName)}</small></button>`).join("");
+    $("liveMoveList").querySelectorAll("button[data-id]").forEach(b => b.onclick = () => { if (LV.running) return toast("先点“结束”再换动作"); LV.drill = b.dataset.id; renderLiveDrills(); $("liveSummary").innerHTML = ""; });
+  }
+  function renderMoveLayers() {
+    if (!$("layerBox")) return;
+    if (!S.moveReport && window.MOVES && S.pose) attachMoveReport();
+    const R = S.moveReport;
+    if (!R || !R.layers) { $("layerBox").innerHTML = ""; if ($("evidencePack")) $("evidencePack").value = S.evidenceText || ""; if ($("aiOut")) $("aiOut").textContent = S.aiText || ""; return; }
+    $("layerBox").innerHTML = `<h3 class="sec">四层评判标准</h3>` + R.layers.map(L => `<div class="layer"><h4>${L.id}. ${esc(L.name)}</h4>${(L.hits || []).map(h => `<p>${esc(h.text)}</p>`).join("")}</div>`).join("");
+    const profile = athleteProfileOf();
+    S.evidenceText = window.MOVES ? MOVES.evidencePack({ date: todayStr(), move: R.move, metrics: R.metrics, layers: R.layers, profile, feel: S.feel || "", view: R.camera && R.camera.view, occluded: R.occluded, moveId: S.moveId }) : "";
+    if ($("evidencePack")) $("evidencePack").value = S.evidenceText;
+    if ($("aiOut")) {
+      const cached = S.aiText || (window.MOVES && MOVES.loadAiCache(S.savedId || S.moveId) || {}).text || "";
+      $("aiOut").innerHTML = cached ? formatAi(cached) : (window.MOVES && MOVES.hasAiKey() ? "" : `<p class="lead">未配置 DeepSeek Key。本地四层报告已完整给出。可一键复制证据包，或点“DeepSeek 设置”填入 Key 解锁 AI 深度推理。Key 只存在本机。</p>`);
+    }
+  }
+  function formatAi(text) {
+    const p = window.MOVES ? MOVES.parseDeepSeek(text) : { text };
+    if (p.sections && (p.sections.confirm || p.sections.cause)) {
+      return `<div class="layer"><h4>① 核心现象确认</h4><p>${esc(p.sections.confirm)}</p></div>
+        <div class="layer"><h4>② 跨维度根因假设</h4><p>${esc(p.sections.cause)}</p></div>
+        <div class="layer"><h4>③ 下一组立刻执行</h4><p>${esc(p.sections.cue)}</p></div>
+        <div class="layer"><h4>④ 单变量排查实验</h4><p>${esc(p.sections.experiment)}</p></div>`;
+    }
+    return `<div class="ai-out">${esc(p.text || text)}</div>`;
+  }
+  async function runDeepSeek() {
+    if (!window.MOVES) return;
+    if (!S.evidenceText) renderMoveLayers();
+    if (!MOVES.hasAiKey() && !(MOVES.loadAiSettings().baseUrl || "").includes("workers.dev")) {
+      toast("请先在设置里填写 API Key，或改用自己的代理地址");
+      openAiSet(); return;
+    }
+    const s = MOVES.loadAiSettings();
+    $("aiOut").textContent = "正在请 DeepSeek 做解剖推理…";
+    try {
+      const url = s.baseUrl.replace(/\/$/, "") + "/chat/completions";
+      const headers = { "Content-Type": "application/json" };
+      if (s.apiKey) headers.Authorization = "Bearer " + s.apiKey;
+      const res = await fetch(url, { method: "POST", headers, body: JSON.stringify(MOVES.buildChatBody(S.evidenceText, s)) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error((data.error && (data.error.message || data.error)) || ("接口返回 " + res.status));
+      const parsed = MOVES.parseDeepSeek(data);
+      S.aiText = parsed.text;
+      MOVES.cacheAi(S.savedId || Date.now(), { text: parsed.text, moveId: S.moveId });
+      $("aiOut").innerHTML = formatAi(parsed.text);
+    } catch (e) {
+      $("aiOut").innerHTML = `<p class="lead">这次没有连上 DeepSeek：${esc(e && e.message ? e.message : "网络或跨域限制")}。可复制证据包，或把 Base URL 改成 Cloudflare Worker 代理。</p>`;
+    }
+  }
+  function openAiSet() {
+    if (!window.MOVES || !$("aiSetBox")) return;
+    const s = MOVES.loadAiSettings();
+    $("dsBase").value = s.baseUrl; $("dsModel").value = s.model; $("dsKey").value = s.apiKey;
+    $("aiSetBox").hidden = false;
+  }
+  if ($("moveSearch")) $("moveSearch").oninput = () => renderMovePicker();
+  if ($("movePattern")) $("movePattern").onchange = () => renderMovePicker();
+  if ($("moveMuscle")) $("moveMuscle").onchange = () => renderMovePicker();
+  if ($("moveEquip")) $("moveEquip").onchange = () => renderMovePicker();
+  if ($("customSave")) $("customSave").onclick = () => {
+    const r = MOVES.addCustom({ id: $("customSave").dataset.edit || "", name: $("customName").value, pattern: $("customPattern").value, equip: $("customEquip").value, muscles: $("customMuscles").value });
+    if (!r.ok) return toast(r.error);
+    $("customSave").dataset.edit = ""; $("customName").value = ""; $("customEquip").value = ""; $("customMuscles").value = "";
+    if ($("moveSearch")) $("moveSearch").value = "";
+    pickMove(r.move.id); toast("自定义动作已保存到本机");
+  };
+  if ($("liveMoveSearch")) $("liveMoveSearch").oninput = () => renderLiveDrills();
+  if ($("liveMovePattern")) $("liveMovePattern").onchange = () => renderLiveDrills();
+  if ($("feelRow")) $("feelRow").querySelectorAll("button").forEach(b => b.onclick = () => {
+    S.feel = S.feel === b.dataset.feel ? "" : b.dataset.feel;
+    $("feelRow").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x.dataset.feel === (S.feel || "")));
+    renderMoveLayers();
+  });
+  if ($("copyPack")) $("copyPack").onclick = async () => {
+    const t = $("evidencePack") && $("evidencePack").value;
+    try { await navigator.clipboard.writeText(t || ""); toast("证据包已复制"); } catch (e) { $("evidencePack").select(); toast("请长按文本复制"); }
+  };
+  if ($("aiGuideBtn")) $("aiGuideBtn").onclick = () => runDeepSeek();
+  if ($("aiSetBtn")) $("aiSetBtn").onclick = () => openAiSet();
+  if ($("dsClose")) $("dsClose").onclick = () => { $("aiSetBox").hidden = true; };
+  if ($("dsSave")) $("dsSave").onclick = () => {
+    MOVES.saveAiSettings({ baseUrl: $("dsBase").value.trim() || "https://api.deepseek.com", model: $("dsModel").value, apiKey: $("dsKey").value.trim() });
+    $("aiSetBox").hidden = true; toast("DeepSeek 设置已保存在本机"); renderMoveLayers();
+  };
 
   if (document.readyState === "complete") setTimeout(cacheOfflinePack, 3000);
   else window.addEventListener("load", () => setTimeout(cacheOfflinePack, 3000));

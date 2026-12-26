@@ -1,5 +1,6 @@
-/* 知练 CoachMind 举铁动作模式底座（v2.9）：
-   7 大举铁模式 + 跑步 / 立定跳远共用同一套多视角配置、状态机、限频语音、接力排查与组间对比。
+/* 知练 CoachMind 举铁动作模式底座（v2.9，v3.0 扩到 10 大模式）：
+   深蹲 / 髋铰链 / 水平推 / 垂直推 / 水平拉 / 垂直拉 / 单腿 / 核心抗旋 / 奥林匹克举重 / 跑跳。
+   跑步 / 立定跳远共用同一套多视角配置、状态机、限频语音、接力排查与组间对比。
    纯计算，不碰界面，Node 里可直接测试（dev/test_fitness.js）。
    输入关键点格式与 live.js / app.js 相同：一帧 33 个 [[x, y, 可见度], ...]，x/y 为像素，y 向下。
    阈值是经验值，需教练校准。2D 投影角只作训练参考，不作医疗诊断。
@@ -72,8 +73,8 @@
       need: ["ls", "rs", "le", "re"],
       signal: "elbow", downIsLow: true,
     },
-    hpress: {
-      id: "hpress", name: "水平推",
+    hpush: {
+      id: "hpush", name: "水平推",
       primaryView: "side45", secondaryView: "front",
       metrics: ["肘轨", "对称性", "肩耳距", "躯干倾角"],
       voice: { flare: "肘收到身体两侧", shrug: "肩胛贴稳再推", asym: "两边一起推" },
@@ -83,8 +84,8 @@
       need: ["ls", "rs", "le", "re", "lw", "rw"],
       signal: "elbow", downIsLow: true,
     },
-    vpress: {
-      id: "vpress", name: "垂直推",
+    vpush: {
+      id: "vpush", name: "垂直推",
       primaryView: "side", secondaryView: "front",
       metrics: ["躯干倾角", "肩耳距", "肘轨", "对称性"],
       voice: { lean: "收紧腹部，别后仰", shrug: "先沉肩再推", asym: "两边一起推" },
@@ -116,8 +117,19 @@
       need: ["ls", "rs", "lh", "rh", "lk", "rk"],
       signal: "hipY", downIsLow: false,
     },
-    iso: {
-      id: "iso", name: "孤立与核心",
+    unilateral: {
+      id: "unilateral", name: "单腿",
+      primaryView: "side", secondaryView: "front",
+      metrics: ["膝角", "膝轨", "躯干倾角", "对称性"],
+      voice: { depth: "前膝对脚尖", valgus: "膝盖对脚尖", lean: "躯干稳住" },
+      restCue: "30 秒：扶墙分腿站，前膝对脚尖，慢蹲 5 次。",
+      relayFocus: "前膝内扣与左右差异",
+      hiddenOnPrimary: true,
+      need: ["lh", "rh", "lk", "rk", "la", "ra"],
+      signal: "knee", downIsLow: true,
+    },
+    core: {
+      id: "core", name: "核心抗旋",
       primaryView: "side", secondaryView: "front",
       metrics: ["肘轨", "躯干倾角", "对称性", "关节角"],
       voice: { swing: "身体稳住，不要借摆", lean: "收紧腹部，别晃", asym: "两边一起做" },
@@ -126,6 +138,28 @@
       hiddenOnPrimary: false,
       need: ["ls", "rs", "le", "re"],
       signal: "elbow", downIsLow: true,
+    },
+    olympic: {
+      id: "olympic", name: "奥林匹克举重",
+      primaryView: "side", secondaryView: "front",
+      metrics: ["杠铃轨迹", "三关节伸展", "接杠深度", "对称性"],
+      voice: { lean: "杠铃贴身，别提前弯臂", valgus: "接杠膝盖对脚尖", lean2: "核心收紧" },
+      restCue: "30 秒：空手做二拉耸肩提踵，再快速钻肘，感受贴身轨迹。",
+      relayFocus: "接杠时膝内扣与左右对称",
+      hiddenOnPrimary: true,
+      need: ["ls", "rs", "lw", "rw", "lh", "rh", "lk", "rk", "la", "ra"],
+      signal: "wristY", downIsLow: false,
+    },
+    sprint_jump: {
+      id: "sprint_jump", name: "跑跳",
+      primaryView: "side", secondaryView: "front",
+      metrics: ["蹬伸顺序", "髋膝踝", "落地膝轨", "对称性"],
+      voice: { order: "先伸髋再伸膝", valgus: "落地膝盖对脚尖", stiff: "落地屈膝缓冲" },
+      restCue: "30 秒：原地摆臂预蹲两次，感受髋膝踝一起蹬出去。",
+      relayFocus: "落地膝内扣",
+      hiddenOnPrimary: true,
+      need: ["lh", "rh", "lk", "rk", "la", "ra"],
+      signal: "hipY", downIsLow: false,
     },
     run: {
       id: "run", name: "跑步",
@@ -225,12 +259,26 @@
     crunch: { primaryView: "side", secondaryView: "front", signal: "shoulderY", downIsLow: false },
     hangLeg: { primaryView: "side", secondaryView: "front", signal: "ankleY", downIsLow: false },
     run: { pattern: "run" },
-    standJump: { pattern: "jump", name: "立定跳远" },
+    standJump: { pattern: "sprint_jump", name: "立定跳远" },
+    kneeClean: { pattern: "olympic", name: "膝上高翻" },
+    hangClean: { pattern: "olympic", name: "悬垂高翻" },
+    squatClean: { pattern: "olympic", name: "下蹲翻" },
+    powerSnatch: { pattern: "olympic", name: "高抓" },
+    squatSnatch: { pattern: "olympic", name: "下蹲抓" },
+    pushPress: { pattern: "olympic", name: "借力推" },
+    jerk: { pattern: "olympic", name: "挺举" },
+    clean: { pattern: "olympic", name: "高翻 / 抓举" },
+    rdl: { primaryView: "side", secondaryView: "back", voice: { knee: "膝微屈固定，髋向后折", round: "脊柱保持一条线" } },
+    rackPull: { primaryView: "side", secondaryView: "back" },
   };
 
+  PATTERNS.hpress = Object.assign({}, PATTERNS.hpush, { id: "hpress" });
+  PATTERNS.vpress = Object.assign({}, PATTERNS.vpush, { id: "vpress" });
+  PATTERNS.iso = Object.assign({}, PATTERNS.core, { id: "iso" });
+
   const PATTERN_OF_FIT = {
-    vpull: "vpull", hpull: "hpull", hpress: "hpress", vpress: "vpress",
-    squat: "squat", lunge: "squat", hinge: "hinge", arm: "iso", iso: "iso",
+    vpull: "vpull", hpull: "hpull", hpress: "hpush", vpress: "vpush",
+    squat: "squat", lunge: "unilateral", hinge: "hinge", arm: "core", iso: "core", olympic: "olympic",
   };
 
   function fitEx(id) {
@@ -241,10 +289,15 @@
     const ov = OVERRIDES[exId];
     if (ov && ov.pattern) return ov.pattern;
     if (exId === "run") return "run";
-    if (exId === "standJump") return "jump";
+    if (exId === "standJump") return "sprint_jump";
     const src = ex || fitEx(exId);
     if (src && PATTERN_OF_FIT[src.pattern]) return PATTERN_OF_FIT[src.pattern];
-    if (/curl|Ext|Raise|crunch|hang|pushdown|dip/i.test(exId)) return "iso";
+    if (/curl|Ext|Raise|crunch|hang|pushdown|dip/i.test(exId)) return "core";
+    const M = typeof module !== "undefined" && module.exports ? (() => { try { return require("./moves.js"); } catch (e) { return null; } })() : (typeof MOVES !== "undefined" ? MOVES : null);
+    if (M && M.byId) {
+      const mv = M.byId(exId);
+      if (mv && PATTERNS[mv.pattern]) return mv.pattern;
+    }
     return null;
   }
 
@@ -255,7 +308,9 @@
     const base = PATTERNS[pid];
     if (!base) return null;
     const ov = OVERRIDES[id] || {};
-    const name = ov.name || (ex && ex.name) || (id === "run" ? "跑步" : id === "standJump" ? "立定跳远" : id);
+    const M = typeof module !== "undefined" && module.exports ? (() => { try { return require("./moves.js"); } catch (e) { return null; } })() : (typeof MOVES !== "undefined" ? MOVES : null);
+    const mv = M && M.byId ? M.byId(id) : null;
+    const name = ov.name || (ex && ex.name) || (mv && mv.name) || (id === "run" ? "跑步" : id === "standJump" ? "立定跳远" : id);
     return {
       id, name, pattern: base.id, patternName: base.name,
       primaryView: ov.primaryView || base.primaryView,
@@ -268,7 +323,7 @@
       need: (ov.need || base.need).slice(),
       signal: ov.signal || base.signal,
       downIsLow: ov.downIsLow != null ? ov.downIsLow : base.downIsLow,
-      lift: pid !== "run" && pid !== "jump",
+      lift: pid !== "run" && pid !== "jump" && pid !== "sprint_jump",
     };
   }
 
@@ -359,7 +414,9 @@
     if (cfg.pattern === "vpull") return isF(feat.wristY) && isF(feat.shoulderY) ? feat.wristY < feat.shoulderY + 30 : feat.complete;
     if (cfg.pattern === "squat") return !isF(feat.knee) || feat.knee > 145;
     if (cfg.pattern === "hinge") return !isF(feat.trunk) || feat.trunk < 28;
-    if (cfg.pattern === "vpress") return !isF(feat.elbow) || feat.elbow < 120;
+    if (cfg.pattern === "vpress" || cfg.pattern === "vpush") return !isF(feat.elbow) || feat.elbow < 120;
+    if (cfg.pattern === "unilateral") return !isF(feat.knee) || feat.knee > 140;
+    if (cfg.pattern === "olympic") return !isF(feat.knee) || feat.knee > 140;
     return feat.complete;
   }
   function faultsOf(cfg, feat, view, base) {
@@ -375,13 +432,13 @@
     if (isF(feat.elbowL) && isF(feat.elbowR) && Math.abs(feat.elbowL - feat.elbowR) > 18) {
       hits.push({ key: "asym", cue: cfg.voice.asym || "两边一起做" });
     }
-    if (cfg.pattern === "squat" || cfg.pattern === "jump") {
+    if (cfg.pattern === "squat" || cfg.pattern === "jump" || cfg.pattern === "unilateral" || cfg.pattern === "sprint_jump" || cfg.pattern === "olympic") {
       if (isF(feat.kneeTrack) && feat.kneeTrack < 0.72) hits.push({ key: "valgus", cue: cfg.voice.valgus || "膝盖对脚尖" });
     }
-    if (cfg.pattern === "hpress" && isF(feat.elbowTrack) && feat.elbowTrack > 1.55) {
+    if ((cfg.pattern === "hpush" || cfg.pattern === "hpress") && isF(feat.elbowTrack) && feat.elbowTrack > 1.55) {
       hits.push({ key: "flare", cue: cfg.voice.flare || "肘收到身体两侧" });
     }
-    if (cfg.pattern === "iso" && isF(feat.hipX) && isF(b.hipX) && Math.abs(feat.hipX - b.hipX) > 18) {
+    if ((cfg.pattern === "core" || cfg.pattern === "iso") && isF(feat.hipX) && isF(b.hipX) && Math.abs(feat.hipX - b.hipX) > 18) {
       hits.push({ key: "swing", cue: cfg.voice.swing || "身体稳住，不要借摆" });
     }
     if (cfg.pattern === "run" && view === "back" && isF(feat.hipY) && isF(b.hipY) && feat.hipY - b.hipY > 12) {

@@ -1,0 +1,790 @@
+/* 知练 CoachMind v3.0 全动作库：10 大动作模式、搜索筛选、自定义动作、
+   One-Euro 滤波、3D/2D 关节角、遮挡过滤、杠铃轨迹、四层评判、AI 证据包。
+   纯计算，不碰界面。日期一律用 COACH.ymd / COACH.parseYmd。
+   阈值是经验值，需教练审核。2D/3D 角度只作训练参考，不作医疗诊断。 */
+(function (root) {
+  "use strict";
+  const C = typeof module !== "undefined" && module.exports ? require("./coach.js") : root.COACH;
+  const F = typeof module !== "undefined" && module.exports ? (() => { try { return require("./fitness.js"); } catch (e) { return null; } })() : root.FITNESS;
+  const isF = Number.isFinite;
+  const r1 = v => Math.round(v * 10) / 10, r0 = v => Math.round(v);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const DEG = 180 / Math.PI;
+  const ymd = d => (C && C.ymd ? C.ymd(d) : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`);
+  const parseYmd = s => (C && C.parseYmd ? C.parseYmd(s) : (() => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || "")); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : new Date(s); })());
+
+  const K = { nose: 0, lear: 7, rear: 8, ls: 11, rs: 12, le: 13, re: 14, lw: 15, rw: 16, lh: 23, rh: 24, lk: 25, rk: 26, la: 27, ra: 28, lheel: 29, rheel: 30, lt: 31, rt: 32 };
+  const STORE_CUSTOM = "cm_moves_v30";
+  const STORE_AI = "cm_deepseek_v30";
+  const STORE_AI_CACHE = "cm_ai_cache_v30";
+  const MIN_VIS = 0.6;
+
+  const PATTERNS = {
+    squat: { id: "squat", name: "深蹲", view: "side", view2: "front", viewName: "正侧面", view2Name: "正面",
+      guide: "正侧面全身入镜，手机约在髋高，距离 2–3 米。蹲到最低后再补正面看膝内扣。",
+      relay: "侧面看完后，建议补拍正面，检查膝内扣与左右对称。" },
+    hinge: { id: "hinge", name: "髋铰链", view: "side", view2: "back", viewName: "正侧面", view2Name: "正背面",
+      guide: "正侧面看髋向后折与脊柱是否一条线。杠铃或哑铃尽量贴腿。",
+      relay: "侧面看完后，建议补拍背面，检查骨盆是否左右晃、重心是否偏一侧。" },
+    hpush: { id: "hpush", name: "水平推", view: "side45", view2: "front", viewName: "侧后 45°", view2Name: "正面",
+      guide: "侧后 45° 看肘轨与下放深度，正面复查左右是否一起推。",
+      relay: "主视角看完后，建议补拍正面，检查左右对称与肩是否前顶。" },
+    vpush: { id: "vpush", name: "垂直推", view: "side", view2: "front", viewName: "正侧面", view2Name: "正面",
+      guide: "正侧面看躯干是否后仰、杠铃是否从锁骨前推过头顶。",
+      relay: "侧面看完后，建议补拍正面，检查左右高度是否一致、有没有耸肩。" },
+    hpull: { id: "hpull", name: "水平拉", view: "side45", view2: "back", viewName: "侧后 45°", view2Name: "正背面",
+      guide: "侧后 45° 看肘是否贴身、躯干是否借摆。",
+      relay: "主视角看完后，建议补拍背面，检查肩胛后收是否对称。" },
+    vpull: { id: "vpull", name: "垂直拉", view: "back", view2: "side45", viewName: "正背面", view2Name: "侧后 45°",
+      guide: "背面看沉肩与肘向下走，侧面 45° 复查躯干后仰。",
+      relay: "背面看完后，建议补拍侧面 45°，检查核心收紧与后仰借力。" },
+    unilateral: { id: "unilateral", name: "单腿", view: "side", view2: "front", viewName: "正侧面", view2Name: "正面",
+      guide: "正侧面看前膝轨迹与躯干，正面复查前膝是否内扣。",
+      relay: "侧面看完后，建议补拍正面，检查前膝内扣与左右差异。" },
+    core: { id: "core", name: "核心抗旋", view: "side", view2: "front", viewName: "正侧面", view2Name: "正面",
+      guide: "侧面看躯干是否借摆，正面复查左右是否对称。",
+      relay: "侧面看完后，建议补拍正面，检查有没有借摆或左右不对称。" },
+    olympic: { id: "olympic", name: "奥林匹克举重", view: "side", view2: "front", viewName: "正侧面", view2Name: "正面",
+      guide: "正侧面，距离 3–4 米，高度约在杠铃片中心，全身和杠铃都在画面内。重点看二拉与接杠。",
+      relay: "侧面看完后，建议补拍正面，检查接杠时膝是否内扣、左右是否对称。" },
+    sprint_jump: { id: "sprint_jump", name: "跑跳", view: "side", view2: "front", viewName: "正侧面", view2Name: "正面",
+      guide: "短跑用固定机位正侧面；跳跃侧面看蹬伸，正面看落地膝轨。",
+      relay: "侧面看完后，建议补拍正面或背面，检查落地膝内扣与骨盆。" },
+  };
+
+  const FIT_TO_MODE = {
+    squat: "squat", lunge: "unilateral", hinge: "hinge", hpress: "hpush", vpress: "vpush",
+    hpull: "hpull", vpull: "vpull", arm: "core", iso: "core", olympic: "olympic",
+  };
+  const LIFT_ALIAS = { hpush: "hpress", vpush: "vpress", core: "iso", sprint_jump: "jump", unilateral: "squat" };
+
+  const PY = {
+    杠: "gang", 铃: "ling", 深: "shen", 蹲: "dun", 罗: "luo", 马: "ma", 尼: "ni", 亚: "ya", 硬: "ying", 拉: "la",
+    膝: "xi", 上: "shang", 高: "gao", 翻: "fan", 悬: "xuan", 垂: "chui", 下: "xia", 抓: "zhua", 举: "ju",
+    借: "jie", 力: "li", 推: "tui", 挺: "ting", 架: "jia", 传: "chuan", 统: "tong", 相: "xiang", 扑: "pu",
+    六: "liu", 角: "jiao", 臀: "tun", 桥: "qiao", 哑: "ya", 铃: "ling", 卧: "wo", 划: "hua", 船: "chuan",
+    引: "yin", 体: "ti", 向: "xiang", 弓: "gong", 步: "bu", 分: "fen", 腿: "tui", 保: "bao", 加: "jia",
+    利: "li", 短: "duan", 跑: "pao", 立: "li", 定: "ding", 远: "yuan", 跳: "tiao", 纵: "zong", 抬: "tai",
+    单: "dan", 站: "zhan", 前: "qian", 杯: "bei", 史: "shi", 密: "mi", 斯: "si", 哈: "ha", 克: "ke",
+    俯: "fu", 卧: "wo", 撑: "cheng", 面: "mian", 弯: "wan", 侧: "ce", 平: "ping", 卷: "juan", 腹: "fu",
+    提: "ti", 踵: "zhong", 飞: "fei", 鸟: "niao", 夹: "jia", 胸: "xiong", 肩: "jian", 臂: "bi", 屈: "qu",
+    伸: "shen", 绳: "sheng", 索: "suo", 弹: "tan", 性: "xing", 带: "dai", 固: "gu", 定: "ding", 器: "qi",
+    械: "xie", 徒: "tu", 手: "shou", 垫: "dian", 脚: "jiao", 跟: "gen", 直: "zhi", 腿: "tui", 硬: "ying",
+    拉: "la", 颈: "jing", 后: "hou", 坐: "zuo", 姿: "zi", 俯: "fu", 窄: "zhai", 握: "wo", 宽: "kuan",
+    距: "ju", 阿: "a", 诺: "nuo", 德: "de", 地: "di", 雷: "lei", 管: "guan", 派: "pai", 克: "ke",
+    蝴: "hu", 蝶: "die", 机: "ji", 龙: "long", 门: "men", 双: "shuang", 凳: "deng", 动: "dong", 作: "zuo",
+    分: "fen", 析: "xi", 抓: "zhua", 举: "ju", 高: "gao", 翻: "fan",
+  };
+  function pinyinOf(name) {
+    return String(name || "").split("").map(ch => PY[ch] || "").join("");
+  }
+  function initialsOf(name) {
+    return String(name || "").split("").map(ch => (PY[ch] || ch)[0] || "").join("");
+  }
+
+  const OLYMPIC = [
+    { id: "kneeClean", name: "膝上高翻", pattern: "olympic", muscles: "臀、股四头、斜方、核心", equip: "杠铃",
+      keys: ["膝上高翻", "膝上翻", "xishanggaofan", "clean", "power clean"], engine: "clean", bar: true,
+      cue: "从膝上启动，二拉时髋膝踝一起爆发伸展，杠铃贴身，接杠时快速钻肘。",
+      phases: ["膝上启动", "二拉三关节伸展", "钻肘接杠", "站起"] },
+    { id: "hangClean", name: "悬垂高翻", pattern: "olympic", muscles: "臀、腘绳、斜方、核心", equip: "杠铃",
+      keys: ["悬垂高翻", "悬垂翻", "xuanchuigofan", "hang clean"], engine: "clean", bar: true,
+      cue: "从大腿中部悬垂位启动，保持直臂，髋部爆发后再钻肘接杠。",
+      phases: ["悬垂启动", "二拉", "接杠", "站起"] },
+    { id: "squatClean", name: "下蹲翻", pattern: "olympic", muscles: "全身爆发、前架稳定", equip: "杠铃",
+      keys: ["下蹲翻", "翻站", "xiaodunfan", "squat clean"], engine: "clean", bar: true,
+      cue: "接杠后顺势下蹲，前架肘抬起，胸椎稳定，再站起。",
+      phases: ["一拉", "二拉", "钻杠下蹲接杠", "站起"] },
+    { id: "powerSnatch", name: "高抓", pattern: "olympic", muscles: "全身爆发、过顶稳定", equip: "杠铃",
+      keys: ["高抓", "力量抓", "gaozhua", "power snatch"], engine: "clean", bar: true,
+      cue: "宽握，二拉贴身，接杠时在高位锁住过头，不要向前追杠。",
+      phases: ["启动", "二拉", "高位接杠", "站稳"] },
+    { id: "squatSnatch", name: "下蹲抓", pattern: "olympic", muscles: "全身爆发、过顶深蹲", equip: "杠铃",
+      keys: ["下蹲抓", "抓举", "xiaodunzhua", "squat snatch", "snatch"], engine: "clean", bar: true,
+      cue: "宽握拉起后钻到杠下深蹲接住，过头手臂锁住，再站起。",
+      phases: ["一拉", "二拉", "钻杠过头深蹲", "站起"] },
+    { id: "pushPress", name: "借力推", pattern: "olympic", muscles: "三角肌、肱三头、下肢借力", equip: "杠铃",
+      keys: ["借力推", "借力推举", "jielitui", "push press"], engine: "general", bar: true,
+      cue: "先微屈膝再蹬伸把杠铃送过头顶，核心收紧，不要过度后仰。",
+      phases: ["前架", "屈膝借力", "蹬伸上推", "过头锁定"] },
+    { id: "jerk", name: "挺举", pattern: "olympic", muscles: "下肢蹬伸、过头支撑", equip: "杠铃",
+      keys: ["挺举", "上挺", "tingju", "jerk"], engine: "clean", bar: true,
+      cue: "预蹲后爆发蹬伸，分腿或半蹲接杠，过头锁住后再收腿站稳。",
+      phases: ["前架预蹲", "蹬伸送杠", "分腿接杠", "收腿站稳"] },
+    { id: "clean", name: "高翻 / 抓举", pattern: "olympic", muscles: "全身爆发", equip: "杠铃",
+      keys: ["高翻", "抓举", "gaofan", "clean"], engine: "clean", bar: true,
+      cue: "侧面拍摄，杠铃片完整入镜。直臂拉起，二拉贴身，再钻肘接杠。",
+      phases: ["离地", "一拉", "二拉", "接杠"] },
+  ];
+
+  const SPORT = [
+    { id: "sprint", name: "短跑", pattern: "sprint_jump", muscles: "髋伸、腘绳、小腿", equip: "徒手",
+      keys: ["短跑", "冲刺", "duanpao", "sprint"], engine: "sprint", bar: false,
+      cue: "固定机位正侧面，覆盖至少 3 步。", phases: ["加速", "途中跑"] },
+    { id: "standJump", name: "立定跳远", pattern: "sprint_jump", muscles: "髋膝踝蹬伸", equip: "徒手",
+      keys: ["立定跳远", "跳远", "lidingtiaoyuan"], engine: "general", bar: false,
+      cue: "侧面看蹬伸顺序，正面看落地膝轨。", phases: ["预蹲", "蹬伸", "腾空", "落地"] },
+    { id: "cmj", name: "反向纵跳", pattern: "sprint_jump", muscles: "下肢反应力量", equip: "徒手",
+      keys: ["反向纵跳", "纵跳", "cmj", "zongtiao"], engine: "general", bar: false,
+      cue: "双手叉腰，下蹲后尽力向上跳。", phases: ["下蹲", "蹬伸", "腾空", "落地"] },
+    { id: "highknee", name: "原地高抬腿", pattern: "sprint_jump", muscles: "髋屈、核心", equip: "徒手",
+      keys: ["高抬腿", "gaotaitui"], engine: "general", bar: false,
+      cue: "正侧面，大腿抬到接近水平。", phases: ["支撑", "摆腿"] },
+    { id: "balance", name: "单腿站立", pattern: "unilateral", muscles: "髋稳定、足踝", equip: "徒手",
+      keys: ["单腿站立", "平衡", "dantui"], engine: "general", bar: false,
+      cue: "正面拍摄，先双脚站好再抬起一只脚。", phases: ["双脚基线", "单腿保持"] },
+    { id: "general", name: "动作分析", pattern: "sprint_jump", muscles: "全身", equip: "徒手",
+      keys: ["动作分析", "通用", "general"], engine: "general", bar: false,
+      cue: "全身入镜，按动作选择侧面或正面。", phases: ["准备", "完成"] },
+    { id: "squatFront", name: "深蹲·正面", pattern: "squat", muscles: "股四头、臀、膝稳定", equip: "徒手",
+      keys: ["深蹲正面", "膝内扣"], engine: "general", bar: false,
+      cue: "正对运动员，看膝盖是否内扣。", phases: ["站立", "下蹲", "站起"] },
+  ];
+
+  const BAR_IDS = new Set(["squat", "frontSquat", "rdl", "deadlift", "sumo", "trapBar", "rackPull", "ohp", "bench", "closeBench", "inclineBench", "row", "hipThrust"]);
+
+  function viewOf(pattern) {
+    const p = PATTERNS[pattern] || PATTERNS.squat;
+    return { view: p.view, view2: p.view2, viewName: p.viewName, view2Name: p.view2Name, guide: p.guide, relay: p.relay };
+  }
+  function fromFit(ex) {
+    const pattern = FIT_TO_MODE[ex.pattern] || "core";
+    const v = viewOf(pattern);
+    return {
+      id: ex.id, name: ex.name, pattern, patternName: PATTERNS[pattern].name,
+      muscles: ex.muscles || "", equip: Array.isArray(ex.equip) ? ex.equip.join("、") : (ex.equip || ""),
+      keys: [ex.name, ex.id, pinyinOf(ex.name), initialsOf(ex.name)].concat(ex.muscles ? ex.muscles.split(/[、，,]/) : []),
+      engine: BAR_IDS.has(ex.id) && (ex.id === "rdl" || /dead|rack|squat|ohp/.test(ex.id)) ? "general" : "general",
+      bar: BAR_IDS.has(ex.id) || pattern === "olympic" || pattern === "hinge" || pattern === "squat",
+      cue: ex.cue || "", phases: pattern === "hinge" ? ["站立", "髋后折", "还原"] : pattern === "squat" ? ["站立", "下蹲", "站起"] : ["准备", "完成"],
+      custom: false, ...v,
+    };
+  }
+  function decorate(row) {
+    const v = viewOf(row.pattern);
+    return Object.assign({
+      custom: false, bar: !!row.bar, engine: row.engine || "general",
+      keys: row.keys || [row.name, row.id], phases: row.phases || ["准备", "完成"],
+      patternName: (PATTERNS[row.pattern] || {}).name || row.pattern,
+    }, v, row);
+  }
+
+  function builtin() {
+    const fit = (F && F.EX ? F.EX : []).map(fromFit);
+    const extra = OLYMPIC.concat(SPORT).map(decorate);
+    const seen = new Set();
+    const out = [];
+    extra.concat(fit).forEach(m => { if (!seen.has(m.id)) { seen.add(m.id); out.push(m); } });
+    return out;
+  }
+
+  function memStore() {
+    const mem = memStore._d || (memStore._d = {});
+    return {
+      getItem: k => (Object.prototype.hasOwnProperty.call(mem, k) ? mem[k] : null),
+      setItem: (k, v) => { mem[k] = String(v); },
+      removeItem: k => { delete mem[k]; },
+    };
+  }
+  function store() {
+    try { if (typeof localStorage !== "undefined" && localStorage) return localStorage; } catch (e) { /* 忽略 */ }
+    return memStore();
+  }
+  function loadCustom() {
+    try {
+      const raw = store().getItem(STORE_CUSTOM);
+      const x = raw ? JSON.parse(raw) : [];
+      return Array.isArray(x) ? x : [];
+    } catch (e) { return []; }
+  }
+  function saveCustom(list) {
+    store().setItem(STORE_CUSTOM, JSON.stringify(list.slice(0, 80)));
+    return list;
+  }
+  function catalog() {
+    const custom = loadCustom().map(c => decorate(Object.assign({ custom: true, engine: "general", bar: c.pattern === "olympic" || c.pattern === "hinge" || c.pattern === "squat" }, c)));
+    return builtin().concat(custom);
+  }
+  function byId(id) {
+    return catalog().find(m => m.id === id) || null;
+  }
+  function addCustom(input) {
+    const name = String(input && input.name || "").trim();
+    const pattern = String(input && input.pattern || "");
+    if (!name) return { ok: false, error: "请填写动作名称" };
+    if (!PATTERNS[pattern]) return { ok: false, error: "请选择底层动作模式" };
+    const list = loadCustom();
+    const id = input.id && String(input.id).startsWith("custom_") ? String(input.id) : ("custom_" + Date.now());
+    const row = {
+      id, name, pattern, muscles: String(input.muscles || "").trim(), equip: String(input.equip || "").trim(),
+      keys: [name, id, pinyinOf(name), initialsOf(name)], cue: String(input.cue || "按所选动作模式的安全底线完成。"),
+      custom: true, created: ymd(new Date()),
+    };
+    const i = list.findIndex(x => x.id === id);
+    if (i >= 0) list[i] = row; else list.push(row);
+    saveCustom(list);
+    return { ok: true, move: decorate(row) };
+  }
+  function updateCustom(id, patch) {
+    const list = loadCustom();
+    const i = list.findIndex(x => x.id === id);
+    if (i < 0) return { ok: false, error: "没有这个自定义动作" };
+    return addCustom(Object.assign({}, list[i], patch || {}, { id }));
+  }
+  function removeCustom(id) {
+    const list = loadCustom().filter(x => x.id !== id);
+    saveCustom(list);
+    return { ok: true, n: list.length };
+  }
+  function search(q, filters) {
+    const query = String(q || "").trim().toLowerCase();
+    const f = filters || {};
+    return catalog().filter(m => {
+      if (f.pattern && m.pattern !== f.pattern) return false;
+      if (f.equip && !(String(m.equip || "").includes(f.equip) || (m.keys || []).some(k => String(k).includes(f.equip)))) return false;
+      if (f.muscle && !String(m.muscles || "").includes(f.muscle) && !(m.keys || []).some(k => String(k).includes(f.muscle))) return false;
+      if (f.custom === true && !m.custom) return false;
+      if (!query) return true;
+      const blob = [m.name, m.id, m.pattern, m.patternName, m.muscles, m.equip, pinyinOf(m.name), initialsOf(m.name)].concat(m.keys || []).join(" ").toLowerCase();
+      return blob.includes(query) || query.split(/\s+/).every(part => blob.includes(part));
+    });
+  }
+  function engineOf(id) {
+    const m = byId(id);
+    if (!m) return "general";
+    return m.engine || "general";
+  }
+  function needsPlate(id) {
+    const m = byId(id);
+    return !!(m && (m.engine === "clean" || m.pattern === "olympic"));
+  }
+  function needsSprintCalib(id) {
+    return id === "sprint" || engineOf(id) === "sprint";
+  }
+
+  // ---------------- One-Euro ----------------
+  function OneEuro(minCutoff = 1.5, beta = 0.03, dCutoff = 1) {
+    let x = null, dx = 0, t0 = null;
+    const alpha = (cut, dt) => 1 / (1 + 1 / (2 * Math.PI * cut * dt));
+    return {
+      filter(v, t) {
+        if (x == null || !isF(v)) { x = v; t0 = t; dx = 0; return v; }
+        const dt = Math.max(1e-3, t - t0); t0 = t;
+        const d = (v - x) / dt; dx = dx + alpha(dCutoff, dt) * (d - dx);
+        x = x + alpha(minCutoff + beta * Math.abs(dx), dt) * (v - x);
+        return x;
+      },
+      reset() { x = null; },
+    };
+  }
+  function Smoother(opts = {}) {
+    const fs = [];
+    let lastT = -Infinity;
+    const explosive = !!opts.explosive;
+    const minCutoff = opts.minCutoff != null ? opts.minCutoff : (explosive ? 1.7 : 1.2);
+    const beta = opts.beta != null ? opts.beta : (explosive ? 0.08 : 0.03);
+    return {
+      push(f, t) {
+        if (!f) return null;
+        if (t - lastT > 0.5) fs.length = 0;
+        lastT = t;
+        return f.map((p, i) => {
+          if (!p) return p;
+          if (!fs[i]) fs[i] = [OneEuro(minCutoff, beta), OneEuro(minCutoff, beta), OneEuro(minCutoff, beta)];
+          const vis = p[2];
+          const x = fs[i][0].filter(p[0], t), y = fs[i][1].filter(p[1], t);
+          const z = p.length > 3 && isF(p[3]) ? fs[i][2].filter(p[3], t) : p[3];
+          return p.length > 3 ? [x, y, vis, z] : [x, y, vis];
+        });
+      },
+    };
+  }
+  function filterVisibility(frame, minVis) {
+    const cut = minVis == null ? MIN_VIS : minVis;
+    let dropped = 0;
+    if (!frame) return { frame: null, dropped: 0, occluded: false };
+    const out = frame.map(p => {
+      if (!p) return p;
+      const vis = p[2];
+      if (vis != null && vis < cut) { dropped++; return [p[0], p[1], 0].concat(p.length > 3 ? [p[3]] : []); }
+      return p;
+    });
+    return { frame: out, dropped, occluded: dropped > 0 };
+  }
+  function smoothSequence(frames, fps, opts) {
+    const sm = Smoother(opts || {});
+    const dt = 1 / Math.max(1, fps || 30);
+    let occluded = false;
+    const out = (frames || []).map((f, i) => {
+      const vis = filterVisibility(f);
+      if (vis.occluded) occluded = true;
+      return sm.push(vis.frame, i * dt);
+    });
+    return { frames: out, occluded };
+  }
+
+  // ---------------- 角度：优先 3D 世界坐标 ----------------
+  function pt(frame, i, minVis) {
+    const cut = minVis == null ? MIN_VIS : minVis;
+    if (!frame || !frame[i]) return null;
+    const p = frame[i];
+    if (!isF(p[0]) || !isF(p[1])) return null;
+    if (p[2] != null && p[2] < cut) return null;
+    return p;
+  }
+  function ang2(a, b, c) {
+    if (!a || !b || !c) return NaN;
+    const v1 = [a[0] - b[0], a[1] - b[1]], v2 = [c[0] - b[0], c[1] - b[1]];
+    const n = Math.hypot(...v1) * Math.hypot(...v2);
+    if (!n) return NaN;
+    return Math.acos(clamp((v1[0] * v2[0] + v1[1] * v2[1]) / n, -1, 1)) * DEG;
+  }
+  function ang3(a, b, c) {
+    if (!a || !b || !c) return NaN;
+    const az = a[3] != null ? a[3] : a[2], bz = b[3] != null ? b[3] : b[2], cz = c[3] != null ? c[3] : c[2];
+    if (![az, bz, cz].every(isF)) return ang2(a, b, c);
+    const v1 = [a[0] - b[0], a[1] - b[1], az - bz], v2 = [c[0] - b[0], c[1] - b[1], cz - bz];
+    const n = Math.hypot(...v1) * Math.hypot(...v2);
+    if (!n) return NaN;
+    return Math.acos(clamp((v1[0] * v2[0] + v1[1] * v2[1] + v1[2] * v2[2]) / n, -1, 1)) * DEG;
+  }
+  function worldOk(world) {
+    return !!(world && world[K.lh] && isF(world[K.lh][0]) && (world[K.lh][3] != null || world[K.lh][2] != null));
+  }
+  function jointAngle(pose, world, ia, ib, ic) {
+    if (worldOk(world) && pt(world, ia) && pt(world, ib) && pt(world, ic)) {
+      const a = world[ia], b = world[ib], c = world[ic];
+      const A = [a[0], a[1], a[3] != null ? a[3] : a[2]];
+      const B = [b[0], b[1], b[3] != null ? b[3] : b[2]];
+      const C3 = [c[0], c[1], c[3] != null ? c[3] : c[2]];
+      const v = ang3(A, B, C3);
+      if (isF(v)) return { deg: v, space: "3d" };
+    }
+    const a = pt(pose, ia), b = pt(pose, ib), c = pt(pose, ic);
+    const v = ang2(a, b, c);
+    return { deg: v, space: isF(v) ? "2d" : "none" };
+  }
+  function pickSide(pose) {
+    const sc = s => [s === "l" ? K.lh : K.rh, s === "l" ? K.lk : K.rk, s === "l" ? K.ls : K.rs]
+      .reduce((t, i) => t + (pose && pose[i] && pose[i][2] != null ? pose[i][2] : 0), 0);
+    return sc("l") >= sc("r") ? "l" : "r";
+  }
+  function midWrist(pose) {
+    const l = pt(pose, K.lw), r = pt(pose, K.rw);
+    if (l && r) return [(l[0] + r[0]) / 2, (l[1] + r[1]) / 2];
+    return l || r || null;
+  }
+
+  function frameMetrics(pose, world) {
+    if (!pose) return null;
+    const s = pickSide(pose);
+    const hip = s === "l" ? K.lh : K.rh, knee = s === "l" ? K.lk : K.rk, ank = s === "l" ? K.la : K.ra;
+    const sh = s === "l" ? K.ls : K.rs, el = s === "l" ? K.le : K.re, wr = s === "l" ? K.lw : K.rw;
+    const heel = s === "l" ? K.lheel : K.rheel, toe = s === "l" ? K.lt : K.rt;
+    const kneeA = jointAngle(pose, world, hip, knee, ank);
+    const hipA = jointAngle(pose, world, sh, hip, knee);
+    const elbA = jointAngle(pose, world, sh, el, wr);
+    const ankA = jointAngle(pose, world, knee, ank, toe);
+    const shP = pt(pose, sh), hpP = pt(pose, hip);
+    const trunk = shP && hpP ? Math.abs(Math.atan2(shP[0] - hpP[0], hpP[1] - shP[1]) * DEG) : NaN;
+    const kneeL = jointAngle(pose, world, K.lh, K.lk, K.la).deg;
+    const kneeR = jointAngle(pose, world, K.rh, K.rk, K.ra).deg;
+    let valgus = NaN;
+    if (pt(pose, K.lk) && pt(pose, K.rk) && pt(pose, K.la) && pt(pose, K.ra)) {
+      const kw = Math.abs(pose[K.lk][0] - pose[K.rk][0]), aw = Math.abs(pose[K.la][0] - pose[K.ra][0]);
+      if (aw > 4) valgus = kw / aw;
+    }
+    const wrM = midWrist(pose);
+    return {
+      side: s, space: kneeA.space === "3d" || hipA.space === "3d" ? "3d" : "2d",
+      knee: kneeA.deg, hip: hipA.deg, elbow: elbA.deg, ankle: ankA.deg, trunk,
+      kneeL, kneeR, valgus, wrist: wrM, elbowBend: isF(elbA.deg) ? 180 - elbA.deg : NaN,
+    };
+  }
+
+  function seriesOf(pose, world, fps) {
+    const n = (pose || []).length;
+    const rows = [];
+    let used3d = 0, used2d = 0, occluded = false;
+    for (let i = 0; i < n; i++) {
+      const vis = filterVisibility(pose[i]);
+      if (vis.occluded) occluded = true;
+      const m = frameMetrics(vis.frame, world && world[i]);
+      if (m && m.space === "3d") used3d++; else if (m) used2d++;
+      rows.push(m);
+    }
+    return { rows, used3d, used2d, occluded, fps: fps || 30 };
+  }
+
+  function barPath(pose, fps, scale) {
+    const pts = (pose || []).map(f => midWrist(filterVisibility(f).frame));
+    const xs = [], ys = [], ts = [];
+    pts.forEach((p, i) => { if (p) { xs.push(p[0]); ys.push(p[1]); ts.push(i / Math.max(1, fps || 30)); } });
+    if (xs.length < 3) return { ok: false, path: pts, horizontal_m: null, peak_vy: null, notes: ["手腕关节点不足，杠铃轨迹不完整"] };
+    const x0 = xs[0];
+    const horizPx = Math.max(...xs.map(x => Math.abs(x - x0)));
+    const sc = isF(scale) && scale > 0 ? scale : null;
+    let peakVy = 0, peakI = 0;
+    for (let i = 1; i < ys.length; i++) {
+      const dt = Math.max(1e-3, ts[i] - ts[i - 1]);
+      const vy = (ys[i - 1] - ys[i]) / dt; // 画面 y 向下，上升为正
+      const v = sc ? vy * sc : vy;
+      if (v > peakVy) { peakVy = v; peakI = i; }
+    }
+    let maxH = -Infinity, maxI = 0;
+    ys.forEach((y, i) => { const h = -y; if (h > maxH) { maxH = h; maxI = i; } });
+    let catchY = ys[ys.length - 1], catchI = ys.length - 1;
+    for (let i = maxI; i < ys.length; i++) { if (ys[i] > catchY) { catchY = ys[i]; catchI = i; } }
+    const dropPx = catchY - ys[maxI];
+    return {
+      ok: true, path: pts, peakIndex: peakI, catchIndex: catchI, maxIndex: maxI,
+      horizontal_px: r1(horizPx),
+      horizontal_m: sc ? Math.round(horizPx * sc * 1000) / 1000 : null,
+      peak_vy: sc ? Math.round(peakVy * 100) / 100 : r1(peakVy),
+      peak_vy_unit: sc ? "m/s" : "px/s",
+      drop_px: r1(dropPx),
+      drop_m: sc ? Math.round(dropPx * sc * 1000) / 1000 : null,
+    };
+  }
+
+  function tripleExtension(rows, fps) {
+    const hipT = [], kneeT = [], ankT = [];
+    rows.forEach((m, i) => {
+      if (!m) return;
+      hipT.push({ i, v: m.hip }); kneeT.push({ i, v: m.knee }); ankT.push({ i, v: m.ankle });
+    });
+    const peak = arr => {
+      let best = null;
+      arr.forEach(x => { if (isF(x.v) && (!best || x.v > best.v)) best = x; });
+      return best;
+    };
+    const hp = peak(hipT), kn = peak(kneeT), an = peak(ankT);
+    const dt = 1 / Math.max(1, fps || 30);
+    return {
+      hip_s: hp ? Math.round(hp.i * dt * 1000) / 1000 : null,
+      knee_s: kn ? Math.round(kn.i * dt * 1000) / 1000 : null,
+      ankle_s: an ? Math.round(an.i * dt * 1000) / 1000 : null,
+      hip_deg: hp ? r1(hp.v) : null, knee_deg: kn ? r1(kn.v) : null, ankle_deg: an ? r1(an.v) : null,
+      order_ok: !!(hp && kn && an && hp.i <= kn.i + 2 && kn.i <= an.i + 3),
+    };
+  }
+
+  function extrema(rows, key, fn) {
+    const vs = rows.map(m => m && m[key]).filter(isF);
+    if (!vs.length) return null;
+    return fn(vs);
+  }
+
+  // ---------------- 个体基线修正 ----------------
+  function baselineOf(profile) {
+    const p = profile || {};
+    const anthro = p.anthro || (p.fitness && p.fitness.anthro) || null;
+    const ratios = anthro && (anthro.ratios || anthro);
+    const longFemur = !!(ratios && (ratios.femurTorso > 0.56 || (anthro.profile && anthro.profile.longFemur)));
+    const longArms = !!(ratios && (ratios.armTorso > 0.72 || (anthro.profile && anthro.profile.longArms)));
+    const limits = (p.limits || (p.fitness && p.fitness.scan && p.fitness.scan.limits) || {});
+    const injuries = p.injuries || [];
+    return { longFemur, longArms, limits, injuries, ratios: ratios || null, hasProfile: !!(ratios || Object.keys(limits).length) };
+  }
+  function adjustThresholds(base, profile) {
+    const b = Object.assign({
+      trunkMax: 45, kneeDepth: 110, rdlKneeMin: 145, rdlKneeMax: 170, valgus: 0.78,
+      elbowEarly: 150, hipExtend: 165, catchDrop: 0.12, barHoriz: 0.12,
+    }, base || {});
+    const bl = baselineOf(profile);
+    const notes = [];
+    if (bl.longFemur) { b.trunkMax += 8; b.kneeDepth += 6; notes.push("股骨偏长：躯干前倾与下蹲深度的合理区间已放宽"); }
+    if (bl.longArms) { b.barHoriz += 0.03; notes.push("臂展偏长：杠铃水平偏移容忍略放宽"); }
+    if (bl.limits.ankle && bl.limits.ankle !== "ok") { b.kneeDepth += 8; b.trunkMax += 4; notes.push("踝背屈受限：下蹲深度标准已按体测放宽"); }
+    if (bl.limits.shoulder && bl.limits.shoulder !== "ok") { b.elbowEarly -= 5; notes.push("肩过顶受限：过头锁定标准已按体测调整"); }
+    if (bl.limits.hinge && bl.limits.hinge !== "ok") { b.rdlKneeMin -= 6; notes.push("髋铰链受限：膝微屈允许范围已放宽，仍要求脊柱中立"); }
+    if (bl.limits.knee && bl.limits.knee !== "ok") { b.valgus += 0.04; notes.push("膝稳定不足：膝内扣警戒线已收紧前提示"); }
+    if ((bl.injuries || []).some(x => (x && (x.part === "lowback" || x === "lumbar" || x.part === "lumbar")))) {
+      b.trunkMax -= 4; notes.push("有腰背伤病史：脊柱中立标准已收紧");
+    }
+    return { th: b, notes, baseline: bl, adjusted: notes.length > 0 };
+  }
+
+  function firstLast(rows, key) {
+    const idx = rows.map((m, i) => m && isF(m[key]) ? i : -1).filter(i => i >= 0);
+    if (idx.length < 4) return null;
+    const a = idx.slice(0, Math.max(2, Math.floor(idx.length * 0.25)));
+    const b = idx.slice(-Math.max(2, Math.floor(idx.length * 0.25)));
+    const avg = ids => ids.reduce((s, i) => s + rows[i][key], 0) / ids.length;
+    return { first: r1(avg(a)), last: r1(avg(b)), delta: r1(avg(b) - avg(a)) };
+  }
+
+  function evaluateLayers(move, series, bar, profile, history) {
+    const adj = adjustThresholds({}, profile);
+    const th = adj.th;
+    const rows = series.rows || [];
+    const minKnee = extrema(rows, "knee", vs => Math.min(...vs));
+    const maxHip = extrema(rows, "hip", vs => Math.max(...vs));
+    const maxTrunk = extrema(rows, "trunk", vs => Math.max(...vs));
+    const minElbow = extrema(rows, "elbow", vs => Math.min(...vs));
+    const minValgus = extrema(rows, "valgus", vs => Math.min(...vs));
+    const layers = [];
+
+    const safety = [];
+    if (isF(maxTrunk) && maxTrunk > th.trunkMax + 12) safety.push({ key: "spine", text: `躯干倾角最大约 ${r1(maxTrunk)}°，脊柱中立可能丢失，注意防塌腰或弓背。` });
+    if (isF(minValgus) && minValgus < th.valgus) safety.push({ key: "valgus", text: "正面或斜向画面里膝间距相对踝间距偏小，注意膝内扣。" });
+    if (move && move.pattern === "olympic" && isF(minElbow) && minElbow < th.elbowEarly) {
+      const early = rows.findIndex(m => m && isF(m.elbow) && m.elbow < th.elbowEarly && isF(m.hip) && m.hip < 150);
+      if (early >= 0) safety.push({ key: "earlyArm", text: "杠铃尚未充分伸髋时肘角已经明显变小，高翻/抓举有提前弯臂的迹象。" });
+    }
+    if (isF(minValgus) === false && series.occluded) safety.push({ key: "occ", text: "部分关节点被遮挡，已自动过滤，安全判断改用仍可见的关节。" });
+    layers.push({ id: 1, name: "安全与刚性底线", hits: safety, ok: safety.filter(h => h.key !== "occ").length === 0 });
+
+    const goal = [];
+    const pat = move && move.pattern;
+    if (pat === "hinge" || (move && /rdl|RDL|罗马尼亚/.test(move.name || ""))) {
+      const kneeHold = extrema(rows, "knee", vs => vs.reduce((s, v) => s + v, 0) / vs.length);
+      if (isF(kneeHold) && (kneeHold < th.rdlKneeMin || kneeHold > th.rdlKneeMax + 8)) goal.push({ key: "rdlKnee", text: `膝关节平均约 ${r1(kneeHold)}°，罗马尼亚硬拉要求膝微屈后相对固定，髋向后折。` });
+      if (isF(maxHip) && maxHip < 150) goal.push({ key: "rdlHip", text: "还原时髋伸展不够，顶端可夹臀但不要挺腰。" });
+      if (!goal.length) goal.push({ key: "rdlOk", text: "髋铰链节奏清楚：膝相对固定，髋向后折再伸髋站起。" });
+    } else if (pat === "olympic") {
+      const tri = tripleExtension(rows, series.fps);
+      if (!tri.order_ok) goal.push({ key: "triple", text: "二拉时髋、膝、踝伸展时机不够连贯，理想顺序是先伸髋再伸膝伸踝。" });
+      if (bar && bar.ok && bar.horizontal_m != null && bar.horizontal_m > th.barHoriz) goal.push({ key: "barFar", text: `杠铃水平偏移约 ${bar.horizontal_m} m，二拉应更贴身。` });
+      if (bar && bar.ok && bar.horizontal_m == null && bar.horizontal_px > 40) goal.push({ key: "barFarPx", text: `杠铃水平偏移约 ${bar.horizontal_px} px，二拉应更贴身。` });
+      if (/下蹲翻|下蹲抓/.test(move.name || "") && bar && bar.drop_m != null && bar.drop_m < 0.08) goal.push({ key: "catchDepth", text: "接杠下落偏少，下蹲类举重需要主动钻到杠下。" });
+      if (!goal.length) goal.push({ key: "olyOk", text: "二拉与接杠特征完整，继续保持贴身轨迹和快速钻肘/钻杠。" });
+    } else if (pat === "squat") {
+      if (isF(minKnee) && minKnee > th.kneeDepth) goal.push({ key: "depth", text: `最低膝角约 ${r1(minKnee)}°，深度可能不够（需结合髋是否低于膝、腰是否还中立）。` });
+      else goal.push({ key: "squatOk", text: "下蹲深度与起立节奏可作为训练参考。" });
+    } else if (pat === "sprint_jump") {
+      goal.push({ key: "jump", text: "跑跳类重点看蹬伸顺序、腾空与落地缓冲。" });
+    } else {
+      goal.push({ key: "gen", text: `${move && move.patternName || "该模式"}按行程完整、躯干稳定、左右对称来检查。` });
+    }
+    layers.push({ id: 2, name: "动作目标与力学阶段", hits: goal, ok: !goal.some(h => /不够|偏|可能|不/.test(h.text) && !/参考|清楚|完整|继续/.test(h.text)) });
+
+    const anat = [];
+    if (adj.adjusted) anat.push({ key: "adj", text: "已按你的体测结构修正标准。" + adj.notes.join("；") });
+    else anat.push({ key: "noadj", text: "尚未读取到骨节比例或动作扫描受限，当前使用通用经验区间。" });
+    layers.push({ id: 3, name: "个体解剖基线修正", hits: anat, ok: true, adjusted: adj.adjusted, notes: adj.notes });
+
+    const longi = [];
+    const kneeFL = firstLast(rows, "knee");
+    const spd = history && history.prevPeak != null && bar && bar.peak_vy != null ? r1(bar.peak_vy - history.prevPeak) : null;
+    if (kneeFL) longi.push({ key: "set", text: `组内前段膝角约 ${kneeFL.first}°，后段约 ${kneeFL.last}°，变化 ${kneeFL.delta}°。` });
+    if (history && history.prevStab != null && history.currStab != null) {
+      const d = r1(history.currStab - history.prevStab);
+      longi.push({ key: "hist", text: d >= 0 ? `与上次同动作相比稳定度提高 ${d}` : `与上次同动作相比稳定度下降 ${Math.abs(d)}` });
+    } else longi.push({ key: "nohist", text: "还没有同动作历史记录，本次结果会作为后续纵向对比的基线。" });
+    if (spd != null) longi.push({ key: "spd", text: `峰值上升速度相对上次变化 ${spd}。` });
+    layers.push({ id: 4, name: "自身纵向对比", hits: longi, ok: true });
+
+    return {
+      layers, thresholds: th, adjusted: adj.adjusted, adjustNotes: adj.notes,
+      metrics: {
+        knee_min_deg: isF(minKnee) ? r1(minKnee) : null,
+        hip_max_deg: isF(maxHip) ? r1(maxHip) : null,
+        trunk_max_deg: isF(maxTrunk) ? r1(maxTrunk) : null,
+        elbow_min_deg: isF(minElbow) ? r1(minElbow) : null,
+        valgus_min: isF(minValgus) ? Math.round(minValgus * 100) / 100 : null,
+        space: series.used3d > series.used2d ? "3d" : "2d",
+      },
+    };
+  }
+
+  function symmetryOf(rows) {
+    const ds = rows.map(m => m && isF(m.kneeL) && isF(m.kneeR) ? Math.abs(m.kneeL - m.kneeR) : NaN).filter(isF);
+    if (!ds.length) return null;
+    const mean = ds.reduce((s, v) => s + v, 0) / ds.length;
+    return clamp(r0(100 - mean * 2.2), 0, 100);
+  }
+  function speedDrop(rows, fps) {
+    const ys = rows.map(m => m && m.wrist ? m.wrist[1] : NaN);
+    const speeds = [];
+    for (let i = 1; i < ys.length; i++) if (isF(ys[i]) && isF(ys[i - 1])) speeds.push(Math.abs(ys[i] - ys[i - 1]) * (fps || 30));
+    if (speeds.length < 6) return null;
+    const mid = Math.floor(speeds.length / 2);
+    const a = speeds.slice(0, mid), b = speeds.slice(mid);
+    const avg = arr => arr.reduce((s, v) => s + v, 0) / arr.length;
+    const pa = Math.max(...a), pb = Math.max(...b);
+    if (!(pa > 0)) return null;
+    return r0((pa - pb) / pa * 100);
+  }
+
+  function analyzeMove(pose, world, fps, moveId, opts) {
+    const o = opts || {};
+    const move = byId(moveId) || decorate({ id: moveId || "general", name: moveId || "动作分析", pattern: "core" });
+    const explosive = move.pattern === "olympic" || move.pattern === "sprint_jump";
+    const sm = smoothSequence(pose, fps, { explosive });
+    const series = seriesOf(sm.frames, world, fps);
+    series.occluded = series.occluded || sm.occluded;
+    const bar = move.bar ? barPath(sm.frames, fps, o.scale) : { ok: false, path: [] };
+    const tri = move.pattern === "olympic" || move.bar ? tripleExtension(series.rows, fps) : null;
+    const evaled = evaluateLayers(move, series, bar, o.profile, o.history);
+    const notes = [];
+    if (series.occluded) notes.push("部分关节点被遮挡，已自动过滤");
+    if (series.used3d) notes.push("关节角度优先使用 3D 世界坐标");
+    else notes.push("本次未拿到可用的 3D 世界坐标，关节角度已降级为 2D 画面角");
+    if (evaled.adjusted) notes.push("已按你的体测结构修正标准");
+    notes.push(move.relay);
+    const metrics = Object.assign({}, evaled.metrics, {
+      bar_horizontal_m: bar.horizontal_m, bar_horizontal_px: bar.horizontal_px,
+      peak_bar_velocity: bar.peak_vy, catch_drop_m: bar.drop_m, catch_drop_px: bar.drop_px,
+      triple_hip_s: tri && tri.hip_s, triple_knee_s: tri && tri.knee_s, triple_ankle_s: tri && tri.ankle_s,
+      symmetry: symmetryOf(series.rows), speed_drop_pct: speedDrop(series.rows, fps),
+    });
+    return {
+      ok: sm.frames.some(Boolean), move, series, bar, triple: tri, layers: evaled.layers,
+      metrics, notes, frames: sm.frames, occluded: series.occluded, space: metrics.space,
+      camera: { view: move.view, primary: move.view, secondary: move.view2, guide: move.guide, relay: move.relay },
+    };
+  }
+
+  function evidencePack(pack) {
+    const p = pack || {};
+    const move = p.move || {};
+    const m = p.metrics || {};
+    const profile = p.profile || {};
+    const bl = baselineOf(profile);
+    const feel = p.feel || "";
+    const lines = [
+      "【知练 · 视频分析结构化证据包】",
+      `日期 ${p.date || ymd(new Date())}`,
+      "说明：以下为训练参考，测量有误差，需真人教练结合现场观察。不作医疗诊断。API Key 不在本证据包内。",
+      "",
+      "一、动作与机位",
+      `- 动作：${move.name || p.moveId || "未指定"}　模式：${move.patternName || move.pattern || "–"}`,
+      `- 机位：${p.view || move.viewName || "未标注"}　建议复查：${move.view2Name || "–"}`,
+      `- 角度空间：${m.space === "3d" ? "3D 世界坐标" : "2D 画面角"}`,
+      "",
+      "二、关键阶段指标",
+      `- 最小膝角 ${m.knee_min_deg ?? "–"}°　最大髋角 ${m.hip_max_deg ?? "–"}°　最大躯干倾角 ${m.trunk_max_deg ?? "–"}°`,
+      `- 最小肘角 ${m.elbow_min_deg ?? "–"}°　对称性 ${m.symmetry ?? "–"}　速度衰减 ${m.speed_drop_pct ?? "–"}%`,
+      `- 杠铃水平偏移 ${m.bar_horizontal_m ?? m.bar_horizontal_px ?? "–"}　峰值上升速度 ${m.peak_bar_velocity ?? "–"}`,
+      `- 三关节伸展时机 髋 ${m.triple_hip_s ?? "–"} s / 膝 ${m.triple_knee_s ?? "–"} s / 踝 ${m.triple_ankle_s ?? "–"} s`,
+      `- 接杠落差 ${m.catch_drop_m ?? m.catch_drop_px ?? "–"}`,
+      "",
+      "三、四层规则触发",
+    ];
+    (p.layers || []).forEach(L => {
+      lines.push(`${L.id}) ${L.name}`);
+      (L.hits || []).forEach(h => lines.push(`- ${h.text}`));
+    });
+    lines.push("", "四、受试者结构与伤病");
+    if (bl.ratios) lines.push(`- 骨节比例 股骨/躯干 ${bl.ratios.femurTorso ?? "–"}　股骨/胫骨 ${bl.ratios.femurTibia ?? "–"}　臂/躯干 ${bl.ratios.armTorso ?? "–"}`);
+    else lines.push("- 尚未测算骨节比例");
+    const limNames = Object.keys(bl.limits || {}).filter(k => bl.limits[k] && bl.limits[k] !== "ok");
+    lines.push(limNames.length ? `- 体态受限：${limNames.map(k => k + "=" + bl.limits[k]).join("，")}` : "- 尚未形成结构受限清单");
+    const inj = (profile.injuries || []).map(x => typeof x === "string" ? x : `${x.part || ""}${x.status ? "(" + x.status + ")" : ""}`).filter(Boolean);
+    lines.push(inj.length ? `- 伤病史：${inj.join("、")}` : "- 伤病史：未填写");
+    lines.push("", "五、组后体感", feel ? `- ${feel}` : "- 未填写");
+    if (p.occluded) lines.push("", "部分关节点被遮挡，已自动过滤。");
+    return lines.join("\n");
+  }
+
+  const SYSTEM_PROMPT = [
+    "你是一名严谨的运动解剖与力量训练私教，工作框架参考 NSCA 动作分析、运动生物力学和代偿链排查。",
+    "只根据用户提供的结构化证据包推理，不要编造未出现的测量值，不要给出医疗诊断。",
+    "必须按下面四段输出，每段用对应标题：",
+    "① 核心现象确认",
+    "② 跨维度根因假设（串联体态/骨节/体感）",
+    "③ 下一组立刻执行的 1–2 条动作提示",
+    "④ 单变量排查实验与器械/热身微调",
+    "语气具体、可执行。阈值与处方需提醒“需教练审核”。",
+  ].join("\n");
+
+  function defaultAiSettings() {
+    return { baseUrl: "https://api.deepseek.com", model: "deepseek-chat", apiKey: "" };
+  }
+  function loadAiSettings() {
+    try {
+      const raw = store().getItem(STORE_AI);
+      const x = raw ? JSON.parse(raw) : {};
+      const d = defaultAiSettings();
+      return {
+        baseUrl: String(x.baseUrl || d.baseUrl).replace(/\/$/, ""),
+        model: x.model === "deepseek-reasoner" ? "deepseek-reasoner" : "deepseek-chat",
+        apiKey: String(x.apiKey || ""),
+      };
+    } catch (e) { return defaultAiSettings(); }
+  }
+  function saveAiSettings(s) {
+    const d = defaultAiSettings();
+    const clean = {
+      baseUrl: String(s && s.baseUrl || d.baseUrl).replace(/\/$/, ""),
+      model: s && s.model === "deepseek-reasoner" ? "deepseek-reasoner" : "deepseek-chat",
+      apiKey: String(s && s.apiKey || ""),
+    };
+    store().setItem(STORE_AI, JSON.stringify(clean));
+    return clean;
+  }
+  function hasAiKey() { return !!loadAiSettings().apiKey; }
+  function buildChatBody(evidence, settings) {
+    const s = settings || loadAiSettings();
+    return {
+      model: s.model || "deepseek-chat",
+      messages: [
+        { role: "system", content: SYSTEM_PROMPT },
+        { role: "user", content: String(evidence || "") },
+      ],
+      temperature: 0.3,
+    };
+  }
+  function parseDeepSeek(resp) {
+    let text = "";
+    if (typeof resp === "string") {
+      try { resp = JSON.parse(resp); } catch (e) { text = resp; }
+    }
+    if (!text && resp && typeof resp === "object") {
+      text = (((resp.choices || [])[0] || {}).message || {}).content
+        || resp.output_text || resp.content || "";
+    }
+    text = String(text || "").trim();
+    const grab = (start, end) => {
+      const i = text.indexOf(start);
+      if (i < 0) return "";
+      const from = i + start.length;
+      const j = end ? text.indexOf(end, from) : -1;
+      return text.slice(from, j < 0 ? text.length : j).trim();
+    };
+    const sections = {
+      confirm: grab("①", "②") || grab("1.", "2.") || grab("核心现象", "根因"),
+      cause: grab("②", "③") || grab("2.", "3.") || grab("根因", "下一组"),
+      cue: grab("③", "④") || grab("3.", "4.") || grab("动作提示", "排查"),
+      experiment: grab("④", null) || grab("4.", null) || grab("排查", null),
+    };
+    const ok = !!(text && (sections.confirm || sections.cause || /①|核心现象/.test(text)));
+    return { ok, text, sections, raw: resp };
+  }
+  function cacheAi(id, payload) {
+    try {
+      const raw = store().getItem(STORE_AI_CACHE);
+      const map = raw ? JSON.parse(raw) : {};
+      map[String(id)] = Object.assign({ date: ymd(new Date()) }, payload);
+      const keys = Object.keys(map);
+      if (keys.length > 40) keys.slice(0, keys.length - 40).forEach(k => delete map[k]);
+      store().setItem(STORE_AI_CACHE, JSON.stringify(map));
+    } catch (e) { /* 忽略 */ }
+  }
+  function loadAiCache(id) {
+    try {
+      const raw = store().getItem(STORE_AI_CACHE);
+      const map = raw ? JSON.parse(raw) : {};
+      return map[String(id)] || null;
+    } catch (e) { return null; }
+  }
+
+  function cameraGuide(moveId) {
+    const m = byId(moveId) || decorate({ id: "general", name: "动作分析", pattern: "squat" });
+    return { id: m.id, name: m.name, view: m.view, viewName: m.viewName, view2: m.view2, view2Name: m.view2Name, guide: m.guide, relay: m.relay, pattern: m.pattern };
+  }
+
+  const API = {
+    PATTERNS, OLYMPIC, SPORT, K, MIN_VIS, STORE_CUSTOM, STORE_AI, SYSTEM_PROMPT, LIFT_ALIAS, FIT_TO_MODE,
+    catalog, builtin, byId, search, addCustom, updateCustom, removeCustom, loadCustom,
+    engineOf, needsPlate, needsSprintCalib, cameraGuide, viewOf,
+    OneEuro, Smoother, filterVisibility, smoothSequence,
+    jointAngle, ang2, ang3, frameMetrics, seriesOf, barPath, tripleExtension,
+    baselineOf, adjustThresholds, evaluateLayers, analyzeMove,
+    evidencePack, defaultAiSettings, loadAiSettings, saveAiSettings, hasAiKey,
+    buildChatBody, parseDeepSeek, cacheAi, loadAiCache,
+    pinyinOf, initialsOf, ymd, parseYmd,
+  };
+  if (typeof module !== "undefined" && module.exports) module.exports = API; else root.MOVES = API;
+})(typeof self !== "undefined" ? self : this);

@@ -330,7 +330,7 @@ details.errd[open] summary::after { content: "−"; }
 .btn:active:not(:disabled) { transform: scale(0.985); }
 
 /* 画面 */
-.stage { background: var(--video); border-radius: 16px; overflow: hidden; display: flex; justify-content: center; touch-action: manipulation; }
+.stage { position: relative; background: var(--video); border-radius: 16px; overflow: hidden; display: flex; justify-content: center; touch-action: manipulation; }
 .stage canvas.frame { display: block; max-width: 100%; max-height: 58vh; width: auto; height: auto; }
 .framebox { position: relative; display: block; max-width: 100%; }
 .framebox video { display: block; max-width: 100%; max-height: 58vh; width: auto; height: auto; }
@@ -928,6 +928,39 @@ details.kb-p[open] { border-color: rgba(201,164,92,0.5); }
 .fit-step .btns { display: flex; gap: 6px; margin-top: 8px; }
 .fit-step .btns label, .fit-step .btns button { flex: 1; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 10px; border: 1px solid var(--rule); background: transparent; font-size: 13px; }
 
+/* v3.0 全动作库选择器、机位引导、四层报告与 DeepSeek */
+.move-pick { margin: 12px 0 16px; }
+.move-pick input[type="search"], .move-pick input[type="text"], .ai-set input, .ai-set select, .custom-box input, .custom-box select {
+  width: 100%; min-height: 44px; border: 1px solid var(--rule); background: var(--sunk); border-radius: 12px; padding: 8px 12px; }
+.move-filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.move-filters select { flex: 1; min-width: 96px; min-height: 40px; border: 1px solid var(--rule); background: var(--sunk); border-radius: 10px; padding: 6px 8px; }
+.move-list { max-height: 240px; overflow: auto; border: 1px solid var(--rule); border-radius: 14px; background: var(--surface); }
+.move-list button { width: 100%; border: 0; border-bottom: 1px solid var(--rule); background: none; text-align: left; padding: 10px 12px; min-height: 52px; }
+.move-list button[aria-pressed="true"] { background: var(--gold-soft); }
+.move-list small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.move-now { margin: 8px 0 0; color: var(--gold-hi); font-size: 14px; }
+.custom-box { margin-top: 10px; padding: 12px; border: 1px solid var(--rule); border-radius: 14px; }
+.custom-box .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.cam-guide { margin: 10px 0; padding: 10px 12px; border: 1px dashed rgba(201,164,92,.45); border-radius: 12px; color: var(--muted); font-size: 13px; }
+.cam-frame { position: absolute; inset: 8% 10% 10%; border: 2px dashed rgba(201,164,92,.55); border-radius: 18px; pointer-events: none; z-index: 2; box-shadow: inset 0 0 0 999px rgba(0,0,0,.12); }
+.cam-frame::after { content: attr(data-label); position: absolute; left: 10px; top: 8px; font-size: 12px; letter-spacing: .08em; color: rgba(242,237,228,.82); background: rgba(0,0,0,.35); padding: 2px 8px; border-radius: 999px; }
+.cam-frame[data-view="front"], .cam-frame[data-view="back"] { inset: 6% 18% 8%; }
+.cam-frame[data-view="side45"] { inset: 8% 8% 10% 14%; }
+.feel-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.feel-row button { min-height: 40px; padding: 0 12px; border: 1px solid var(--rule); border-radius: 999px; background: transparent; color: var(--ink); }
+.feel-row button[aria-pressed="true"] { border-color: var(--gold); color: var(--gold-hi); }
+.layer { background: var(--surface); border-radius: 14px; padding: 12px 14px; margin: 8px 0; }
+.layer h4 { margin: 0 0 6px; font-size: 15px; color: var(--gold-hi); }
+.layer p { margin: 4px 0; font-size: 14px; color: var(--ink); }
+.ai-box { margin-top: 12px; }
+.ai-box textarea { width: 100%; min-height: 140px; border: 0; border-radius: 12px; background: var(--sunk); padding: 12px; font-size: 13px; }
+.ai-set { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 30; display: grid; place-items: end center; padding: 16px; }
+.ai-set[hidden] { display: none !important; }
+.ai-card { width: min(520px, 100%); background: var(--surface); border-radius: 18px 18px 12px 12px; padding: 16px; }
+.ai-card h3 { margin: 0 0 8px; }
+.ai-card p, .ai-card label { display: block; color: var(--muted); font-size: 13px; margin-top: 8px; }
+.ai-out { white-space: pre-wrap; font-size: 14px; line-height: 1.55; }
+
 /* ================= 首页工作台（v2.10）：紧凑暗金顶栏 + 功能卡片，不再用全屏封面 ================= */
 #v-home { max-width: 100%; overflow-x: hidden; }
 .desk { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px;
@@ -1086,7 +1119,29 @@ details.kb-p[open] { border-color: rgba(201,164,92,0.5); }
 <!-- 1 选视频 -->
 <section class="view" id="v-new">
   <h2 class="big" id="newTitle">短跑分析</h2>
-  <p class="lead">选择运动员和一段慢动作视频。</p>
+  <p class="lead">选择动作、运动员和一段慢动作视频。可搜中文、拼音或关键词。</p>
+  <div class="move-pick" id="movePick">
+    <input type="search" id="moveSearch" placeholder="搜索动作：深蹲、rdl、gaofan…" autocomplete="off">
+    <div class="move-filters">
+      <select id="movePattern" aria-label="按类型筛选"><option value="">全部类型</option></select>
+      <select id="moveMuscle" aria-label="按肌群筛选"><option value="">全部肌群</option></select>
+      <select id="moveEquip" aria-label="按器械筛选"><option value="">全部器械</option></select>
+    </div>
+    <div class="move-list" id="moveList"></div>
+    <p class="move-now" id="moveNow"></p>
+    <div class="cam-guide" id="moveGuide"></div>
+    <details class="custom-box">
+      <summary>自定义动作</summary>
+      <input id="customName" placeholder="动作名称" autocomplete="off">
+      <div class="row2">
+        <select id="customPattern" aria-label="底层动作模式"></select>
+        <input id="customEquip" placeholder="器械（选填）" autocomplete="off">
+      </div>
+      <input id="customMuscles" placeholder="目标肌群（选填）" autocomplete="off" style="margin-top:8px">
+      <button class="btn go" type="button" id="customSave" style="width:100%;margin-top:8px">保存自定义动作</button>
+      <div id="customList"></div>
+    </details>
+  </div>
   <div class="group">
     <div class="row"><label for="athleteSel">运动员</label><select id="athleteSel"></select></div>
     <div class="addrow" id="addAthleteRow" hidden>
@@ -1115,7 +1170,7 @@ details.kb-p[open] { border-color: rgba(201,164,92,0.5); }
 <section class="view" id="v-calib">
   <h2 class="big" id="calibTitle">选择片段</h2>
   <p class="lead" id="calibHint"></p>
-  <div class="stage"><canvas class="frame" id="calibCanvas"></canvas></div>
+  <div class="stage"><canvas class="frame" id="calibCanvas"></canvas><div class="cam-frame" id="calibFrame" data-view="side" data-label="正侧面"></div></div>
   <div class="ruler" id="calibRuler">
     <div class="ticks"></div><div class="sel" id="rangeSel"></div><div class="head" id="calibHead"></div>
     <input type="range" id="calibScrub" min="0" max="1000" value="0" aria-label="视频位置">
@@ -1156,8 +1211,16 @@ details.kb-p[open] { border-color: rgba(201,164,92,0.5); }
 
 <!-- 实时动作捕捉 -->
 <section class="view" id="v-live">
-  <div class="chips" id="liveDrills"></div>
+  <div class="move-pick" id="liveMovePick">
+    <input type="search" id="liveMoveSearch" placeholder="搜索实时动作：中文 / 拼音 / 关键词" autocomplete="off">
+    <div class="move-filters">
+      <select id="liveMovePattern" aria-label="实时动作类型"><option value="">全部类型</option></select>
+    </div>
+    <div class="chips" id="liveDrills"></div>
+    <div class="move-list" id="liveMoveList" hidden></div>
+  </div>
   <p class="lead live-setup" id="liveSetup"></p>
+  <div class="cam-guide" id="liveGuide"></div>
   <div class="row live-who"><label for="liveAthlete">运动员</label><select id="liveAthlete"></select></div>
   <div class="livestage" id="liveStage">
     <video id="liveCam" playsinline muted></video>
@@ -1169,6 +1232,7 @@ details.kb-p[open] { border-color: rgba(201,164,92,0.5); }
     <div class="live-cue" id="liveCue"></div>
     <div class="live-warn" id="liveWarn"></div>
     <div class="live-idle" id="liveIdle">点“开始”打开摄像头</div>
+    <div class="cam-frame" id="liveFrame" data-view="side" data-label="正侧面"></div>
   </div>
   <div class="live-ctrl">
     <button class="btn go" id="liveStart">开始</button>
@@ -1199,6 +1263,7 @@ details.kb-p[open] { border-color: rgba(201,164,92,0.5); }
     <div class="lift-hud" id="liftHud" hidden><div><b id="liftReps">0</b> 次</div><div id="liftMetric"></div></div>
     <div class="lift-phase" id="liftPhase" hidden>等待入框</div>
     <div class="lift-idle" id="liftIdle">点“开始检测”打开摄像头并解锁语音</div>
+    <div class="cam-frame" id="liftFrame" data-view="side" data-label="正侧面"></div>
   </div>
   <div class="lift-ctrl">
     <button class="btn go" id="liftStart" type="button">开始检测</button>
@@ -1305,6 +1370,22 @@ details.kb-p[open] { border-color: rgba(201,164,92,0.5); }
       <div id="stepsBox"></div>
       <h3 class="sec">诊断</h3>
       <div id="cards"></div>
+      <div id="layerBox"></div>
+      <div class="ai-box" id="aiBox">
+        <h3 class="sec">结构化证据包与 AI 解剖指导</h3>
+        <p class="lead" style="margin:0 0 6px">组后体感（选填，会写入证据包）</p>
+        <div class="feel-row" id="feelRow">
+          <button type="button" data-feel="轻松" aria-pressed="false">轻松</button>
+          <button type="button" data-feel="刚好" aria-pressed="false">刚好</button>
+          <button type="button" data-feel="吃力" aria-pressed="false">吃力</button>
+          <button type="button" data-feel="不适" aria-pressed="false">不适</button>
+        </div>
+        <textarea id="evidencePack" readonly></textarea>
+        <button class="btn" type="button" id="copyPack" style="width:100%;margin-top:8px">一键复制证据包</button>
+        <button class="btn go" type="button" id="aiGuideBtn" style="width:100%;margin-top:8px">AI 解剖深度指导（DeepSeek）</button>
+        <button class="btn quiet" type="button" id="aiSetBtn" style="width:100%;margin-top:8px">DeepSeek 设置</button>
+        <div class="ai-out" id="aiOut"></div>
+      </div>
       <button class="btn" id="toPlanBtn" style="width:100%;margin-top:4px" hidden>把诊断重点加入训练计划</button>
       <h3 class="sec">生理状态</h3>
       <div class="physio-box" id="physioBox"></div>
@@ -1326,6 +1407,17 @@ details.kb-p[open] { border-color: rgba(201,164,92,0.5); }
   </div>
 </div>
 <div id="resTitle" hidden></div><div id="resMeta" hidden></div>
+<div class="ai-set" id="aiSetBox" hidden>
+  <div class="ai-card" role="dialog" aria-labelledby="aiSetTitle">
+    <h3 id="aiSetTitle">DeepSeek 设置</h3>
+    <p>API Key 只保存在这台设备的浏览器里，不会上传到仓库，也不会写进代码。未填 Key 时，本地四层报告仍完整可用，可一键复制证据包。</p>
+    <label>API Base URL<input id="dsBase" placeholder="https://api.deepseek.com"></label>
+    <label>模型<select id="dsModel"><option value="deepseek-chat">deepseek-chat</option><option value="deepseek-reasoner">deepseek-reasoner</option></select></label>
+    <label>API Key<input id="dsKey" type="password" placeholder="只存在本机 localStorage" autocomplete="off"></label>
+    <button class="btn go" type="button" id="dsSave" style="width:100%;margin-top:10px">保存到本机</button>
+    <button class="btn quiet" type="button" id="dsClose" style="width:100%;margin-top:8px">关闭</button>
+  </div>
+</div>
 <script src="engine.js"></script>
 <script src="coach.js"></script>
 <script src="sports.js"></script>
@@ -1336,6 +1428,7 @@ details.kb-p[open] { border-color: rgba(201,164,92,0.5); }
 <script src="session.js"></script>
 <script src="fitness.js"></script>
 <script src="food.js"></script>
+<script src="moves.js"></script>
 <script src="lift.js"></script>
 <script src="app.js"></script>
 </body>
