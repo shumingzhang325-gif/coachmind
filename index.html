@@ -12,34 +12,41 @@
 })();
 </script>
 <style>
-html.cm-opening, html.cm-opening body { background: #000 !important; }
+html.cm-opening, html.cm-opening body { background: #111111 !important; }
 html.cm-opening #opening, html.cm-opening #opening[hidden] {
   display: block !important; position: fixed !important; inset: 0 !important;
-  z-index: 200 !important; background: #000 !important; visibility: visible !important;
+  z-index: 200 !important; background: #111111 !important; visibility: visible !important;
 }
 html.cm-opening:not(.cm-opening-out) body > :not(#opening) { visibility: hidden !important; }
+html.cm-skip-opening, html.cm-skip-opening body { background: #F5F2EB !important; }
 html.cm-skip-opening #opening, html.cm-skip-opening #opening[hidden] { display: none !important; }
 </style>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="知练">
-<meta name="theme-color" content="#0A0A0B">
+<meta name="theme-color" content="#F5F2EB">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="icon" href="icon-192.png">
 <title>知练 CoachMind</title>
 <style>
 :root {
-  --bg: #0A0A0B; --surface: #131313; --sunk: #0E0E0F; --ink: #EEE7D8; --muted: #8E887C; --rule: #2A2721;
-  --gold: #C9A45C; --gold-hi: #E4C98B; --gold-soft: rgba(201,164,92,0.12);
-  --red: #D0674C; --red-soft: #26170F; --green: #C9A45C; --green-ink: #0A0A0B; --green-soft: rgba(201,164,92,0.12);
-  --lane-l: #C9A45C; --lane-r: #EEE7D8; --video: #000;
-  --font: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-  --serif: "Songti SC", "STSong", "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
-  --num: "Didot", "Bodoni 72", "Bodoni MT", "Playfair Display", Georgia, serif;
+  --bg: #F5F2EB; --surface: #FAF8F3; --sunk: #EFEBE3; --ink: #111111; --muted: rgba(17,17,17,0.62); --rule: rgba(17,17,17,0.12);
+  --gold: #B8532F; --gold-hi: #E7A183; --gold-soft: rgba(184,83,47,0.10);
+  --red: #991B1B; --red-soft: rgba(153,27,27,0.10); --green: #2D6A4F; --green-ink: #F5F2EB; --green-soft: rgba(45,106,79,0.10);
+  --warn: #B45309; --lane-l: #B8532F; --lane-r: #111111; --video: #111111;
+  --font: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  --serif: Georgia, "Songti SC", "STSong", "Noto Serif SC", serif;
+  --num: inherit;
   --pad: 20px;
+  --muted-2: rgba(17,17,17,0.48);
+  --paper: #FFFFFF;
+  --obsidian: #111111;
+  --copper: #B8532F;
+  --copper-soft: #E7A183;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
@@ -48,6 +55,7 @@ body { padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-a
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 :focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
+.n, .sheet .val, .person .cd, .filecard .fps, .proc .pct, .readout .n, .finfo .n, .grid dd, table.steps td, .psum b, .hr-zones b, .fit-diet .mac b, .fit-kg .n, .live-count b, .live-metric b, .lift-hud b, .side-clock, input.n, .scale button { font-variant-numeric: tabular-nums; }
 .n { font-family: var(--num); font-variant-numeric: tabular-nums; letter-spacing: 0.01em; }
 
 /* 顶栏 */
@@ -578,9 +586,7 @@ header.bar .ttl { font-family: var(--serif); letter-spacing: 0.12em; }
 
 
 /* ================= 杂志封面风格（参考 APEX）：全彩照片、衬线大标题、金色只做点缀 ================= */
-@font-face { font-family: "Cinzel"; src: url("fonts/Cinzel-Regular.woff2") format("woff2"); font-display: swap; }
-@font-face { font-family: "Cormorant Garamond"; src: url("fonts/CormorantGaramond-Regular.woff2") format("woff2"); font-display: swap; }
-@font-face { font-family: "Cormorant Garamond"; font-style: italic; src: url("fonts/CormorantGaramond-Italic.woff2") format("woff2"); font-display: swap; }
+/* Design 02 使用系统衬线与黑体，不再请求仓库里不存在的 Cinzel / Cormorant 字体文件 */
 :root {
   --display: "Cinzel", "Trajan Pro", "Didot", "Bodoni 72", "Songti SC", serif;
   --editorial: "Cormorant Garamond", "Cormorant", "Baskerville", "Hoefler Text", "Songti SC", Georgia, serif;
@@ -1038,6 +1044,226 @@ details.kb-p[open] { border-color: rgba(201,164,92,0.5); }
   .row label { font-size: 15px; }
 }
 
+/* ================= Design 02：奢侈编辑部 · 动态等高线 ================= */
+html, body { background: #F5F2EB; color: #111111; }
+body { overflow-x: hidden; }
+:focus-visible { outline: 2px solid #B8532F; outline-offset: 2px; }
+h1, h2, h3, .big, .sechead h2, h3.sec, .tech h3, .dx h4, .ins h4, .person .nm, .sport b, .desk-card h2, .op-title, .op-cn {
+  font-family: Georgia, "Songti SC", "STSong", "Noto Serif SC", serif;
+  font-weight: 700; letter-spacing: -0.025em;
+}
+.cm-kicker, .eyebrow, .desk-card .eyebrow, .desk-event .eyebrow, .op-eyebrow, .pk, .hr-src, .prep-sum {
+  font-family: var(--font); font-size: 11px; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase; color: #B8532F;
+}
+.cm-italic-accent { font-style: italic; color: #B8532F; font-weight: 700; }
+.cm-display { font-family: Georgia, "Songti SC", "STSong", "Noto Serif SC", serif; font-weight: 700; letter-spacing: -0.025em;
+  font-size: clamp(28px, 7vw, 44px); line-height: 1.12; margin: 4px 0 16px; color: #111111; }
+
+header.bar { background: color-mix(in srgb, #F5F2EB 88%, transparent); color: #111111; }
+header.bar.line { border-bottom: 1px solid rgba(17,17,17,0.12); }
+header.bar .ttl { font-family: Georgia, "Songti SC", "STSong", serif; letter-spacing: -0.02em; color: #111111; }
+.back { color: #111111; }
+.steps i { background: rgba(17,17,17,0.12); }
+.steps i.on { background: #B8532F; }
+
+html { scroll-padding-bottom: calc(120px + env(safe-area-inset-bottom)); }
+main { padding-bottom: calc(168px + env(safe-area-inset-bottom)); }
+body.cm-dock-on .actionbar { bottom: calc(84px + env(safe-area-inset-bottom)); }
+.move-list { max-height: 168px; }
+
+.btn { border-radius: 999px; letter-spacing: 0.04em; font-weight: 600; background: #FAF8F3; color: #111111;
+  border: 1px solid rgba(17,17,17,0.12); transition: transform .18s cubic-bezier(0.22,1,0.36,1), background .18s ease; }
+.btn.go { background: #111111; color: #F5F2EB; border-color: #111111; box-shadow: none; }
+.btn.go:active { background: #2a2a2a; }
+.btn:not(.go):not(.line) { background: #FAF8F3; border: 1px solid rgba(17,17,17,0.12); color: #111111; }
+.btn.quiet { background: transparent; color: rgba(17,17,17,0.62); border-color: transparent; }
+.btn:active:not(:disabled), .desk-card:active, .chips button:active, .fit-tabs button:active, .cm-dock button:active, .person:active, .sport:active {
+  transform: scale(0.97);
+}
+.btn.sm { border-radius: 999px; }
+
+.group, .sheet, .person, .sport, .tech, .dx, .ins, .today, .grid, .strip, .tablewrap, .radarbox, .axes, table.cmp, .bars, .mark, details.dbg, .filecard, .clear, .err, #checkBox .checks, #checkBox .errd, .day, .note, .fit-card, .fit-view, .fit-diet .d, .lift-card, .layer, .prep, .hr-panel, .fit-step, .fit-rest, .move-list, .custom-box, .ai-card, .hr-import-card {
+  background: #FAF8F3; color: #111111; border: 1px solid rgba(17,17,17,0.12); border-radius: 16px;
+}
+.pick { border: 1px dashed rgba(17,17,17,0.22); background: #FFFFFF; color: #111111; }
+.pick svg { color: #B8532F; }
+.chips button, .fit-tabs button, .fit-chips button, .worlds button, .pchips button, .feel-row button, .fit-mode button, .fit-limits button, .fit-kg button, .fit-do button, .fit-feel button, .lift-feel button {
+  border: 1px solid rgba(17,17,17,0.12); background: #FFFFFF; color: #111111; border-radius: 999px;
+}
+.chips button[aria-pressed="true"], .fit-tabs button[aria-pressed="true"], .fit-chips button[aria-pressed="true"],
+.verdict button[aria-pressed="true"], .speed button[aria-pressed="true"], .tabs button[aria-pressed="true"], .scale button[aria-pressed="true"],
+.worlds button[aria-pressed="true"], .fit-mode button[aria-pressed="true"], .fit-limits button[aria-pressed="true"] {
+  background: #111111; border-color: #111111; color: #F5F2EB; box-shadow: none;
+}
+.tabs, .scale, .speed, .verdict { background: #EFEBE3; border-radius: 999px; }
+.tabs button, .scale button, .speed button, .verdict button { color: rgba(17,17,17,0.62); }
+.link { color: #B8532F; }
+.sechead { border-bottom: 1px solid rgba(17,17,17,0.12); }
+.sechead h2::after { background: #B8532F; }
+.msg { background: rgba(153,27,27,0.08); border: 1px solid rgba(153,27,27,0.18); color: #111111; }
+.msg b { color: #991B1B; }
+.msg.ok { background: rgba(45,106,79,0.10); border-color: rgba(45,106,79,0.22); }
+.msg.ok b { color: #2D6A4F; }
+.toast { background: #111111; color: #F5F2EB; bottom: calc(108px + env(safe-area-inset-bottom)); }
+.actionbar { background: linear-gradient(to top, #F5F2EB 72%, rgba(245,242,235,0)); }
+.board { background: #111111; color: #F5F2EB; border: 0; border-radius: 20px; }
+.board .main b, .proc .pct { color: #F5F2EB; font-variant-numeric: tabular-nums; }
+.board .lbl, .board .who { color: rgba(245,242,235,0.72); }
+.board .lbl.hit, .board .sub .hit b { color: #E7A183; }
+.progress > div { background: #B8532F; }
+.ruler .head, .ruler .head::after { background: #B8532F; }
+.ctrl .play { background: #111111; color: #F5F2EB; }
+.ctrl .iconbtn { border: 1px solid rgba(17,17,17,0.12); background: #FAF8F3; color: #111111; }
+.dx::before { background: #B8532F; }
+.phases-seq i { background: #111111; color: #F5F2EB; }
+.person .dot.green { background: #2D6A4F; }
+.person .dot.yellow { background: #B45309; }
+.person .dot.red { background: #991B1B; }
+.day.today-day { box-shadow: inset 4px 0 0 #B8532F; }
+.wk.gp { background: #6B6560; } .wk.sp { background: #B8532F; } .wk.cp { background: #111111; } .wk.taper { background: #E7A183; color: #111111; }
+.wk.now::after { background: #991B1B; }
+input, select, textarea { color: #111111; }
+.row select, .row input, .inrow input, .pctx label input, .addtest select, .addtest input, .fit-weight-row input, .fit-extra input, .fit-extra select, .fit-swap select, .fit-quick, .fit-voice, .fit-pack, .move-pick input, .move-filters select, .custom-box input, .custom-box select, .ai-set input, .ai-set select, .ai-box textarea, .note, .side-min input {
+  background: #FFFFFF; color: #111111; border: 1px solid rgba(17,17,17,0.12);
+}
+.move-list button[aria-pressed="true"] { background: rgba(184,83,47,0.10); }
+.move-now, .fit-move .sch, .fit-foodline em, .fit-lib-item .hd span, .fit-step .st, .pn, .bk .hrhint, .hrhint { color: #B8532F; }
+.fit-win { background: rgba(184,83,47,0.10); border: 1px solid rgba(184,83,47,0.22); }
+.fit-win b { color: #B8532F; }
+.fit-alert { background: rgba(153,27,27,0.08); border-color: rgba(153,27,27,0.22); }
+.fit-alert b { color: #991B1B; }
+.fit-spark i, .fit-prog .trk i, .side-prog i { background: #B8532F; }
+.fit-do .ok { background: #111111; color: #F5F2EB; border-color: #111111; }
+.fit-feel button[data-f="green"][aria-pressed="true"] { background: rgba(45,106,79,0.14); border-color: #2D6A4F; color: #2D6A4F; }
+.fit-feel button[data-f="yellow"][aria-pressed="true"] { background: rgba(180,83,9,0.12); border-color: #B45309; color: #B45309; }
+.fit-feel button[data-f="red"][aria-pressed="true"] { background: rgba(153,27,27,0.10); border-color: #991B1B; color: #991B1B; }
+.prep, .hr-panel, .hr-import-card { border-top: 1px solid #B8532F; }
+.chk.warn { background: rgba(180,83,9,0.10); color: #111111; }
+.chk.warn b { color: #B45309; }
+.cam-guide { border-color: rgba(184,83,47,0.35); color: rgba(17,17,17,0.62); }
+.kb-step .no, .kb-p h4, .kb-deb p.ours b { color: #B8532F; }
+.kb-step .q, details.kb-p summary span { color: rgba(17,17,17,0.62); }
+.kb-lv { border-color: rgba(17,17,17,0.12); color: rgba(17,17,17,0.72); }
+.kb-lv.debate, .kb-p .limits { border-color: #B45309; color: #B45309; }
+.pchips button { color: #111111; border-color: rgba(184,83,47,0.35); }
+details.kb-p[open] { border-color: rgba(184,83,47,0.35); }
+.live-sum .fault { color: #B45309; }
+.roirow input { accent-color: #B8532F; }
+
+/* 视频 / 摄像头取景保持深色，骨架和杠铃轨迹才看得清 */
+.stage, .livestage, .lift-stage, .fit-view canvas, .lift-preview { background: #111111; }
+.livestage, .lift-stage, .stage { border: 1px solid rgba(17,17,17,0.18); }
+.live-count b, .live-metric, .live-metric b, .lift-hud, .lift-hud b, .lift-idle, .live-idle { color: #F5F2EB; }
+.live-cue, .lift-phase { background: rgba(245,242,235,0.94); color: #111111; }
+.live-warn { color: #E7A183; }
+.cam-frame { border-color: rgba(231,161,131,0.7); }
+.cam-frame::after { color: #F5F2EB; }
+
+/* 开屏：黑金改成黑曜石 + 暖纸过渡 */
+.opening { background: #111111; color: #F5F2EB; }
+.op-veil {
+  background: linear-gradient(90deg, rgba(17,17,17,0.72) 0%, rgba(17,17,17,0.28) 46%, rgba(17,17,17,0.08) 72%),
+              linear-gradient(180deg, rgba(17,17,17,0.42) 0%, rgba(17,17,17,0) 24%, rgba(17,17,17,0.18) 62%, rgba(245,242,235,0.18) 100%);
+}
+.op-logo { font-family: Georgia, "Songti SC", serif; letter-spacing: 0.18em; color: #F5F2EB; }
+.op-logo i { font-family: Georgia, serif; color: #E7A183; }
+.op-skip { border-color: rgba(245,242,235,0.4); color: #F5F2EB; }
+.op-eyebrow { color: #E7A183; letter-spacing: 0.18em; }
+.op-title { font-family: Georgia, "Songti SC", serif; font-weight: 700; color: #F5F2EB; }
+.op-title span + span em { font-style: italic; color: #E7A183; font-family: Georgia, serif; }
+.op-cn { font-family: Georgia, "Songti SC", serif; color: #F5F2EB; }
+.op-body { color: rgba(245,242,235,0.78); }
+.op-go { background: #F5F2EB; color: #111111; }
+.op-line { background: rgba(245,242,235,0.18); }
+.op-line i { background: #B8532F; }
+
+/* 首页编辑部刊头 */
+#v-home { max-width: 100%; overflow-x: hidden; }
+.desk { position: relative; display: block; min-height: 0; margin: 0 0 8px; padding: 18px 0 10px;
+  border-bottom: 1px solid rgba(17,17,17,0.12); overflow: hidden; }
+.cm-contour { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+.desk-brand, .desk .mnav, .cm-display { position: relative; z-index: 1; }
+.desk-brand { display: flex; align-items: baseline; gap: 8px; }
+.desk-brand b { font-family: Georgia, "Songti SC", serif; font-weight: 700; font-size: 28px; letter-spacing: -0.025em; color: #111111; }
+.desk-brand i { font-family: Georgia, serif; font-style: italic; font-weight: 400; font-size: 15px; color: rgba(17,17,17,0.48); }
+.desk .mnav { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 10px 0 0; justify-content: flex-start; }
+.desk .mnav button, .desk .mnav a { color: rgba(17,17,17,0.62); letter-spacing: 0.08em; min-height: 40px; }
+.desk .mnav button[aria-pressed="true"], .desk .mnav .desk-fit { color: #B8532F; }
+.desk .mnav button[data-w][aria-pressed="true"] { border-bottom-color: #B8532F; }
+.desk-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 0 16px; }
+.desk-card { background: #FFFFFF; border: 1px solid rgba(17,17,17,0.12); border-radius: 18px; color: #111111;
+  min-height: 118px; box-shadow: none; }
+.desk-card:active { background: #FAF8F3; }
+.desk-card .eyebrow { color: #B8532F; }
+.desk-card h2 { color: #111111; font-size: 20px; }
+.desk-card .desk-sub { color: rgba(17,17,17,0.62); }
+.desk-card .desk-go { color: #111111; border-bottom-color: rgba(184,83,47,0.7); }
+.desk-card .desk-ico { width: 28px; height: 28px; color: #B8532F; margin-bottom: 8px; }
+.desk-card .desk-ico svg { width: 28px; height: 28px; display: block; }
+.desk-card.cm-focal { grid-column: 1 / -1; min-height: 164px; background: #111111; color: #F5F2EB; border: 0;
+  position: relative; overflow: hidden; transform-style: preserve-3d; will-change: transform;
+  transition: transform .45s cubic-bezier(0.22,1,0.36,1); }
+.desk-card.cm-focal .eyebrow { color: #E7A183; }
+.desk-card.cm-focal h2, .desk-card.cm-focal .desk-go { color: #F5F2EB; }
+.desk-card.cm-focal .desk-sub { color: rgba(245,242,235,0.72); }
+.desk-card.cm-focal .desk-ico { color: #E7A183; }
+.desk-card.cm-focal .desk-go { border-bottom-color: rgba(231,161,131,0.8); }
+.cm-tilt::after { content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
+  background: radial-gradient(280px circle at var(--gx, 50%) var(--gy, 42%), rgba(255,255,255,0.16), rgba(17,17,17,0.96) 62%);
+  mix-blend-mode: screen; opacity: 0.85; }
+.desk-event { background: #FAF8F3; border: 1px solid rgba(17,17,17,0.12); border-radius: 16px; }
+.desk-event .eyebrow { color: #B8532F; }
+.desk-event h2 { color: #111111; }
+.desk-event .italic { color: rgba(17,17,17,0.62); }
+.desk-event .link { color: #111111; border-bottom-color: rgba(184,83,47,0.7); }
+
+/* 磁吸胶囊底栏 */
+.cm-dock-scrim { position: fixed; left: 0; right: 0; bottom: 0; height: calc(108px + env(safe-area-inset-bottom));
+  background: linear-gradient(to top, #F5F2EB 46%, rgba(245,242,235,0)); pointer-events: none; z-index: 35; }
+html.cm-opening .cm-dock-scrim, body:not(.cm-dock-on) .cm-dock-scrim { display: none; }
+.cm-dock { position: fixed; left: 50%; transform: translateX(-50%); z-index: 40;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  display: flex; align-items: center; gap: 4px; padding: 6px;
+  background: rgba(17,17,17,0.92); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  border-radius: 999px; box-shadow: 0 14px 32px rgba(17,17,17,0.22);
+  max-width: calc(100vw - 24px); }
+.cm-dock[hidden] { display: none !important; }
+html.cm-opening .cm-dock { display: none !important; }
+.cm-dock button { appearance: none; border: 0; background: transparent; color: #F5F2EB;
+  min-width: 44px; min-height: 44px; padding: 0 12px; border-radius: 999px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  transition: background .28s cubic-bezier(0.22,1,0.36,1), color .28s cubic-bezier(0.22,1,0.36,1), padding .28s cubic-bezier(0.22,1,0.36,1), transform .18s cubic-bezier(0.22,1,0.36,1); }
+.cm-dock button svg { width: 22px; height: 22px; flex: none; }
+.cm-dock button span { display: none; font-size: 13px; font-weight: 600; letter-spacing: 0.04em; white-space: nowrap; }
+.cm-dock button.on { background: #B8532F; color: #F5F2EB; padding: 0 16px; }
+.cm-dock button.on span { display: inline; }
+
+/* 视图切换：编辑部分步升起 */
+.cm-reveal > * { animation: cm-fade-up .55s cubic-bezier(0.22,1,0.36,1) both; animation-delay: var(--d, 0ms); }
+@keyframes cm-fade-up { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+
+/* 精致勾选 */
+input[type="checkbox"] { appearance: none; width: 22px; height: 22px; border: 1.4px solid rgba(17,17,17,0.28); border-radius: 6px; background: #FFFFFF; display: inline-grid; place-items: center; }
+input[type="checkbox"]:checked { background: #B8532F; border-color: #B8532F; }
+input[type="checkbox"]:checked::after { content: ""; width: 6px; height: 11px; border: solid #F5F2EB; border-width: 0 1.6px 1.6px 0; transform: rotate(45deg) translate(-1px, -1px); }
+
+@media (min-width: 700px) {
+  .desk { min-height: 0; }
+  .desk-grid { grid-template-columns: repeat(4, 1fr); }
+  .desk-card.cm-focal { grid-column: span 2; min-height: 168px; }
+  .cm-dock { padding: 8px; }
+}
+@media (max-width: 699px) {
+  .desk { align-items: flex-start; }
+  .desk-brand { width: 100%; }
+  .desk .mnav { width: 100%; }
+  #goKb { grid-column: 1 / -1; min-height: 112px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cm-reveal > *, .desk-card.cm-focal, .cm-dock button, .btn { animation: none !important; transition: none !important; }
+  .cm-tilt::after { display: none; }
+}
+
 </style>
 </head>
 <body>
@@ -1055,7 +1281,7 @@ details.kb-p[open] { border-color: rgba(201,164,92,0.5); }
   <div class="op-line" aria-hidden="true"><i id="openProg"></i></div>
 </div>
 <header class="bar" id="bar">
-  <button class="back" id="backBtn" hidden aria-label="返回"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <button class="back" id="backBtn" hidden aria-label="返回"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
   <div class="ttl" id="title"></div>
   <div class="steps" id="stepper" hidden aria-hidden="true"><i></i><i></i><i></i></div>
 </header>
@@ -1064,6 +1290,8 @@ details.kb-p[open] { border-color: rgba(201,164,92,0.5); }
 <!-- 首页 -->
 <section class="view on" id="v-home">
   <header class="desk" id="desk">
+    <canvas class="cm-contour" id="cmContour" aria-hidden="true"></canvas>
+    <p class="cm-kicker">Luxury Editorial · Kinetic</p>
     <div class="desk-brand"><b>知练</b><i>CoachMind</i></div>
     <nav class="mnav" aria-label="快捷导航">
       <button type="button" class="desk-fit" id="goFitNav">增肌闭环</button>
@@ -1073,27 +1301,32 @@ details.kb-p[open] { border-color: rgba(201,164,92,0.5); }
       <a href="#peopleSec">运动员</a>
     </nav>
   </header>
+  <h1 class="cm-display">把训练写成<span class="cm-italic-accent">可核对</span>的记录</h1>
 
   <div class="desk-grid">
-    <button type="button" class="desk-card" id="goFit">
+    <button type="button" class="desk-card cm-focal" id="goFit">
+      <span class="desk-ico" data-ico="fit"></span>
       <p class="eyebrow">健身增肌闭环</p>
       <h2>按课表练</h2>
       <p class="desk-sub">建档、课表与饮食</p>
       <span class="desk-go">打开增肌闭环</span>
     </button>
     <button type="button" class="desk-card" id="goLive">
+      <span class="desk-ico" data-ico="live"></span>
       <p class="eyebrow">实时动作捕捉</p>
       <h2>边练边看</h2>
       <p class="desk-sub">次数、角度与错误提示</p>
       <span class="desk-go">打开实时捕捉</span>
     </button>
     <button type="button" class="desk-card" id="heroGo" data-action="sprint">
+      <span class="desk-ico" data-ico="video"></span>
       <p class="eyebrow">视频分析</p>
       <h2 id="heroStory">看清每一次触地</h2>
       <p class="desk-sub" id="heroLine">慢动作逐帧看技术</p>
       <span class="desk-go" id="heroGoLabel">分析短跑视频</span>
     </button>
     <button type="button" class="desk-card" id="goKb">
+      <span class="desk-ico" data-ico="kb"></span>
       <p class="eyebrow">知识库</p>
       <h2>先懂原理</h2>
       <p class="desk-sub">测量、诊断与处方边界</p>
@@ -1169,7 +1402,7 @@ details.kb-p[open] { border-color: rgba(201,164,92,0.5); }
   </div>
 
   <label class="pick" for="fileInput" id="pickBox">
-    <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="9" width="24" height="22" rx="4"/><path d="M28 17l8-5v16l-8-5"/></svg>
+    <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="9" width="24" height="22" rx="4"/><path d="M28 17l8-5v16l-8-5"/></svg>
     <b>选择视频</b><span>从相册或“文件”中选择</span>
   </label>
   <input type="file" id="fileInput" accept="video/*" hidden>
@@ -1353,9 +1586,9 @@ details.kb-p[open] { border-color: rgba(201,164,92,0.5); }
           <input type="range" id="playScrub" min="0" max="0" value="0" aria-label="帧位置">
         </div>
         <div class="ctrl">
-          <button class="iconbtn" id="prevFrame" aria-label="上一帧"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
+          <button class="iconbtn" id="prevFrame" aria-label="上一帧"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
           <button class="iconbtn play" id="playBtn" aria-label="播放"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></button>
-          <button class="iconbtn" id="nextFrame" aria-label="下一帧"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
+          <button class="iconbtn" id="nextFrame" aria-label="下一帧"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
           <div class="speed" role="group" aria-label="播放速度">
             <button data-rate="0.125" aria-pressed="true">1/8</button>
             <button data-rate="0.25" aria-pressed="false">1/4</button>
@@ -1415,6 +1648,13 @@ details.kb-p[open] { border-color: rgba(201,164,92,0.5); }
   <div class="actionbar"><button class="btn" id="shareBtn">分享报告</button><button class="btn go" id="saveBtn">保存</button></div>
 </section>
 </main>
+<div class="cm-dock-scrim" aria-hidden="true"></div>
+<nav class="cm-dock" id="cmDock" aria-label="主导航">
+  <button type="button" data-dock="today" data-ico="today" aria-label="今日训练" title="今日训练"><span>今日训练</span></button>
+  <button type="button" data-dock="move" data-ico="move" aria-label="分析动作" title="分析动作"><span>分析动作</span></button>
+  <button type="button" data-dock="posture" data-ico="posture" aria-label="体态" title="体态"><span>体态</span></button>
+  <button type="button" data-dock="diet" data-ico="diet" aria-label="饮食档案" title="饮食档案"><span>饮食档案</span></button>
+</nav>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="hr-import" id="hrImportBox" hidden>
   <div class="hr-import-card" role="dialog" aria-labelledby="hrImportTitle">
@@ -1449,5 +1689,6 @@ details.kb-p[open] { border-color: rgba(201,164,92,0.5); }
 <script src="moves.js"></script>
 <script src="lift.js"></script>
 <script src="app.js"></script>
+<script src="ui.js"></script>
 </body>
 </html>

@@ -16,6 +16,8 @@ chk(/id="goFitNav"/.test(home) && /data-w="sprint"/.test(home) && /data-w="lift"
 chk(/href="#sportsSec"/.test(home) && /href="#peopleSec"/.test(home), "顶栏有项目与运动员入口");
 chk(/id="goFit"/.test(home) && /id="goLive"/.test(home) && /id="heroGo"/.test(home) && /id="goKb"/.test(home), "第一屏有四张功能卡");
 chk(/id="opening"/.test(html) && /id="openSkip"/.test(html), "开屏动画节点仍在");
+chk(/id="cmContour"/.test(html) && /id="cmDock"/.test(html) && /ui\.js/.test(html), "有等高线画布、磁吸底栏与 ui.js");
+chk(/#F5F2EB/.test(html) && /#B8532F/.test(html) && /theme-color" content="#F5F2EB"/.test(html), "Design 02 暖纸与陶土色已写入");
 const head = html.slice(0, html.indexOf("</head>"));
 chk(/sessionStorage\.getItem\("cm_intro"\)/.test(head) && /cm-opening/.test(head) && /cm-skip-opening/.test(head), "head 同步判断开屏并锁定首帧");
 chk(html.indexOf('sessionStorage.getItem("cm_intro")') < html.indexOf("<body"), "开屏判断在 body 之前同步执行");

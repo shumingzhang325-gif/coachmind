@@ -105,6 +105,7 @@
     window.scrollTo(0, 0);
     $("bar").hidden = v === "home";
     if (v === "home") { viewStack = ["home"]; stopPlayback(); renderHome(); renderPeople(); renderSports(); renderModelState(); playHeroVid(); } else { const hv = $("heroVid"); if (hv) hv.pause(); }
+    if (window.CMUI && typeof CMUI.onView === "function") CMUI.onView(v);
   }
   $("backBtn").onclick = () => {
     if (S.processing) { S.cancel = true; return; }
@@ -343,29 +344,29 @@
     cctx.lineWidth = lw;
     if (S.target) {
       const side = S.roiFrac * Math.min(S.W, S.H), [tx, ty] = S.target;
-      cctx.strokeStyle = "#C9A45C"; cctx.lineWidth = lw * 1.4;
+      cctx.strokeStyle = "#B8532F"; cctx.lineWidth = lw * 1.4;
       cctx.strokeRect(tx - side / 2, ty - side / 2, side, side);
       cctx.beginPath(); cctx.moveTo(tx - lw * 5, ty); cctx.lineTo(tx + lw * 5, ty); cctx.moveTo(tx, ty - lw * 5); cctx.lineTo(tx, ty + lw * 5); cctx.stroke();
     }
     if (window.MOVES && S.moveId) {
       const gde = MOVES.cameraGuide(S.moveId);
       cctx.save();
-      cctx.strokeStyle = "rgba(201,164,92,0.45)"; cctx.lineWidth = lw;
+      cctx.strokeStyle = "rgba(184,83,47,0.45)"; cctx.lineWidth = lw;
       const cx = S.W * 0.5, top = S.H * 0.12, bot = S.H * 0.92, w = S.W * (gde.view === "front" || gde.view === "back" ? 0.28 : 0.16);
       cctx.strokeRect(cx - w, top, w * 2, bot - top);
-      cctx.fillStyle = "rgba(201,164,92,0.85)"; cctx.font = `${Math.round(lw * 8)}px sans-serif`;
+      cctx.fillStyle = "rgba(184,83,47,0.85)"; cctx.font = `${Math.round(lw * 8)}px sans-serif`;
       cctx.fillText((gde.viewName || "") + "引导框", cx - w, top - lw * 2);
       cctx.restore();
     }
     if (S.phase === "calib") {
       S.calibPts.forEach((p, i) => {
-        cctx.fillStyle = "#C9A45C"; cctx.strokeStyle = "#fff";
+        cctx.fillStyle = "#B8532F"; cctx.strokeStyle = "#fff";
         cctx.beginPath(); cctx.arc(p[0], p[1], lw * 4, 0, 7); cctx.fill(); cctx.stroke();
-        if (S.action === "sprint" && i === 1) { cctx.strokeStyle = "#C9A45C"; cctx.beginPath(); cctx.moveTo(...S.calibPts[0]); cctx.lineTo(...p); cctx.stroke(); }
+        if (S.action === "sprint" && i === 1) { cctx.strokeStyle = "#B8532F"; cctx.beginPath(); cctx.moveTo(...S.calibPts[0]); cctx.lineTo(...p); cctx.stroke(); }
       });
       if (S.action === "clean" && S.calibPts.length === 2) {
         const [c, e] = S.calibPts, r = Math.hypot(e[0] - c[0], e[1] - c[1]);
-        cctx.strokeStyle = "#C9A45C"; cctx.lineWidth = lw * 1.5; cctx.beginPath(); cctx.arc(c[0], c[1], r, 0, 7); cctx.stroke();
+        cctx.strokeStyle = "#B8532F"; cctx.lineWidth = lw * 1.5; cctx.beginPath(); cctx.arc(c[0], c[1], r, 0, 7); cctx.stroke();
       }
     }
   }
@@ -837,7 +838,7 @@
       }
       if (i % 4 === 0 || i === N - 1) {
         drawOverlay(pctx, pose[i], { bar, i, scale: 1 });
-        if (roiBoxes[i]) { const [bx, by, bs] = roiBoxes[i]; pctx.strokeStyle = "#C9A45C"; pctx.lineWidth = Math.max(2, S.W / 400); pctx.strokeRect(bx, by, bs, bs); }
+        if (roiBoxes[i]) { const [bx, by, bs] = roiBoxes[i]; pctx.strokeStyle = "#B8532F"; pctx.lineWidth = Math.max(2, S.W / 400); pctx.strokeRect(bx, by, bs, bs); }
         const el = (performance.now() - t0) / 1000, left = el / (i + 1) * (N - i - 1);
         $("procBar").style.width = ((i + 1) / N * 100).toFixed(1) + "%";
         $("procPct").innerHTML = `${Math.floor((i + 1) / N * 100)}<small>%</small>`;
@@ -910,7 +911,7 @@
         if (!p[a] || !p[b]) continue;
         ctx.beginPath(); ctx.moveTo(p[a][0] * s, p[a][1] * s); ctx.lineTo(p[b][0] * s, p[b][1] * s); ctx.stroke();
       }
-      ctx.fillStyle = "#C9A45C";
+      ctx.fillStyle = "#E7A183";
       for (let j = 11; j < 33; j++) if (p[j]) { ctx.beginPath(); ctx.arc(p[j][0] * s, p[j][1] * s, lw * 1.6, 0, 7); ctx.fill(); }
     }
     if (o.air) {
@@ -990,7 +991,7 @@
     renderStrip();
     renderCompare(); renderDebug(); setupMarking(); renderChecklist();
     if (S.detectedRatio != null && S.detectedRatio < 0.15 && S.file) {
-      const box = document.createElement("div"); box.className = "msg"; box.style.cssText = "border-color:rgba(201,164,92,.5);background:rgba(201,164,92,.08)";
+      const box = document.createElement("div"); box.className = "msg"; box.style.cssText = "border-color:rgba(184,83,47,.35);background:rgba(184,83,47,.08)";
       box.innerHTML = `<b style="color:var(--gold)">几乎没识别到人（${Math.round(S.detectedRatio * 100)}% 的帧）</b><br>人在画面里太小或有其他人时，请回到上一步点一下运动员，App 会自动把框调到合适大小。<button class="btn go" id="rePick" style="width:100%;margin-top:12px">重新选择运动员</button>`;
       $("resNotes").prepend(box);
       $("rePick").onclick = async () => { S.phase = "pick"; S.target = null; show("calib"); await enterCalib(); };
@@ -1738,7 +1739,7 @@
     if (!B) return "";
     const conf = { 高: "两个以上来源互相印证", 中: "单一来源，多次出现或差距明显", 低: "证据还少，先复测" };
     return `<h3 class="sec">诊断推理</h3>
-      ${B.cautions.map(c => `<div class="msg" style="border-color:rgba(231,185,106,.6)"><b style="color:#E7B96A">${c.level === "injury" ? "伤病" : c.level === "load" ? "负荷" : "安全"}</b>　${esc(c.text)}</div>`).join("")}
+      ${B.cautions.map(c => `<div class="msg" style="border-color:rgba(180,83,9,.35)"><b style="color:#B45309">${c.level === "injury" ? "伤病" : c.level === "load" ? "负荷" : "安全"}</b>　${esc(c.text)}</div>`).join("")}
       ${B.priorities.length ? B.priorities.slice(0, 5).map((p, i) => `<div class="ins"><div class="ar">训练重点 ${i + 1}${i < 3 ? "　已写进训练计划" : ""}</div>
         <h4>${esc(p.name)}　<small style="font-weight:400">可信度 ${p.confidence}（${conf[p.confidence]}）</small></h4>
         <ul>${p.why.slice(0, 4).map(w => `<li>${esc(w)}</li>`).join("")}</ul>
@@ -2336,7 +2337,7 @@
       g.strokeStyle = bad ? "rgba(231,185,106,0.95)" : "rgba(242,237,228,0.9)";
       g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.stroke();
     }
-    g.fillStyle = "#C9A45C";
+    g.fillStyle = "#E7A183";
     for (const i of [11, 12, 23, 24, 25, 26, 27, 28]) { const p = f[i]; if (p && p[2] >= 0.5) { g.beginPath(); g.arc(p[0], p[1], lw * 1.4, 0, Math.PI * 2); g.fill(); } }
   }
   function stopLive(showSum) {
@@ -2480,13 +2481,13 @@
     const ctx = canvas.getContext("2d");
     canvas.width = img.w; canvas.height = img.h;
     ctx.drawImage(img.canvas, 0, 0);
-    ctx.strokeStyle = "rgba(201,164,92,0.85)"; ctx.lineWidth = Math.max(1, img.w / 240);
+    ctx.strokeStyle = "rgba(231,161,131,0.9)"; ctx.lineWidth = Math.max(1, img.w / 240);
     ctx.beginPath(); ctx.moveTo(img.w / 2, 0); ctx.lineTo(img.w / 2, img.h); ctx.stroke();
     ctx.strokeStyle = "rgba(238,231,216,0.55)";
     ctx.beginPath(); ctx.moveTo(0, img.h / 2); ctx.lineTo(img.w, img.h / 2); ctx.stroke();
     if (!lm || lm.length < 29) return;
     const bones = [[11, 12], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28], [7, 11], [8, 12]];
-    ctx.strokeStyle = "#C9A45C"; ctx.lineWidth = Math.max(2, img.w / 180);
+    ctx.strokeStyle = "#E7A183"; ctx.lineWidth = Math.max(2, img.w / 180);
     bones.forEach(([i, j]) => { if (lm[i] && lm[j]) { ctx.beginPath(); ctx.moveTo(lm[i][0], lm[i][1]); ctx.lineTo(lm[j][0], lm[j][1]); ctx.stroke(); } });
     ctx.fillStyle = "#EEE7D8";
     [0, 7, 8, 11, 12, 23, 24, 25, 26, 27, 28].forEach(i => { if (lm[i]) { ctx.beginPath(); ctx.arc(lm[i][0], lm[i][1], Math.max(3, img.w / 90), 0, Math.PI * 2); ctx.fill(); } });
@@ -2516,7 +2517,7 @@
   function fitTabs() {
     $("fitTabs").querySelectorAll("button").forEach(b => {
       b.setAttribute("aria-pressed", b.dataset.p === FIT.pane);
-      b.onclick = () => { FIT.pane = b.dataset.p; renderFit(); };
+      b.onclick = () => { FIT.pane = b.dataset.p; renderFit(); if (window.CMUI && CMUI.onView) CMUI.onView("fit"); };
     });
   }
   async function renderFit() {
@@ -2607,10 +2608,10 @@
   }
   function scanGuide(step) {
     const fig = {
-      stand: `<svg viewBox="0 0 72 88" aria-hidden="true"><circle cx="36" cy="14" r="8" fill="none" stroke="#C9A45C" stroke-width="2"/><path d="M36 22v28M22 34h28M36 50l-10 26M36 50l10 26" fill="none" stroke="#EEE7D8" stroke-width="2"/><path d="M18 44c8-10 28-10 36 0" fill="none" stroke="#C9A45C" stroke-width="1.5"/></svg>`,
-      ohs: `<svg viewBox="0 0 72 88" aria-hidden="true"><circle cx="36" cy="16" r="7" fill="none" stroke="#C9A45C" stroke-width="2"/><path d="M36 23v18M20 18l16 10 16-10M36 41l-12 16h24L36 41M24 57l-4 20M48 57l4 20" fill="none" stroke="#EEE7D8" stroke-width="2"/></svg>`,
-      shoulder: `<svg viewBox="0 0 72 88" aria-hidden="true"><circle cx="30" cy="16" r="7" fill="none" stroke="#C9A45C" stroke-width="2"/><path d="M30 23v30M30 30l16-18M30 53l-8 24M30 53l10 24" fill="none" stroke="#EEE7D8" stroke-width="2"/></svg>`,
-      hinge: `<svg viewBox="0 0 72 88" aria-hidden="true"><circle cx="22" cy="28" r="7" fill="none" stroke="#C9A45C" stroke-width="2"/><path d="M28 32l22 10M50 42v28M50 42l-8 28M28 32l-6 36" fill="none" stroke="#EEE7D8" stroke-width="2"/></svg>`,
+      stand: `<svg viewBox="0 0 72 88" aria-hidden="true"><circle cx="36" cy="14" r="8" fill="none" stroke="#B8532F" stroke-width="1.6"/><path d="M36 22v28M22 34h28M36 50l-10 26M36 50l10 26" fill="none" stroke="#111111" stroke-width="1.6"/><path d="M18 44c8-10 28-10 36 0" fill="none" stroke="#B8532F" stroke-width="1.4"/></svg>`,
+      ohs: `<svg viewBox="0 0 72 88" aria-hidden="true"><circle cx="36" cy="16" r="7" fill="none" stroke="#B8532F" stroke-width="1.6"/><path d="M36 23v18M20 18l16 10 16-10M36 41l-12 16h24L36 41M24 57l-4 20M48 57l4 20" fill="none" stroke="#111111" stroke-width="1.6"/></svg>`,
+      shoulder: `<svg viewBox="0 0 72 88" aria-hidden="true"><circle cx="30" cy="16" r="7" fill="none" stroke="#B8532F" stroke-width="1.6"/><path d="M30 23v30M30 30l16-18M30 53l-8 24M30 53l10 24" fill="none" stroke="#111111" stroke-width="1.6"/></svg>`,
+      hinge: `<svg viewBox="0 0 72 88" aria-hidden="true"><circle cx="22" cy="28" r="7" fill="none" stroke="#B8532F" stroke-width="1.6"/><path d="M28 32l22 10M50 42v28M50 42l-8 28M28 32l-6 36" fill="none" stroke="#111111" stroke-width="1.6"/></svg>`,
     };
     return fig[step] || fig.stand;
   }
@@ -3303,7 +3304,7 @@
       if (!p || !q || (p[2] != null && p[2] < 0.45) || (q[2] != null && q[2] < 0.45)) return;
       g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.stroke();
     });
-    g.fillStyle = "#C9A45C";
+    g.fillStyle = "#E7A183";
     [11, 12, 13, 14, 23, 24, 25, 26].forEach(i => { const p = lm[i]; if (p) { g.beginPath(); g.arc(p[0], p[1], lw * 1.3, 0, Math.PI * 2); g.fill(); } });
   }
   function renderLiftSetup() {
@@ -3450,7 +3451,7 @@
       compare: LF.compare, nextCue: cfg.restCue, stopAt: LF.result && LF.result.stopAt, relay: LF.relay,
     });
     const g = cv.getContext("2d");
-    g.fillStyle = "#0A0A0B"; g.fillRect(0, 0, cv.width, cv.height);
+    g.fillStyle = "#111111"; g.fillRect(0, 0, cv.width, cv.height);
     const wrap = (text, x, y, maxW, lh) => {
       const s = String(text || "");
       let line = "", yy = y;
@@ -3462,10 +3463,10 @@
       if (line) { g.fillText(line, x, yy); yy += lh; }
       return yy;
     };
-    g.fillStyle = "#C9A45C"; g.font = "28px serif"; g.fillText("知练 · 动作体检卡", 40, 70);
-    g.fillStyle = "#EEE7D8"; g.font = "42px serif"; g.fillText(spec.name || "", 40, 130);
-    g.font = "22px sans-serif"; g.fillStyle = "#8E887C"; g.fillText(spec.date, 40, 168);
-    g.fillStyle = "#EEE7D8"; g.font = "24px sans-serif";
+    g.fillStyle = "#E7A183"; g.font = "28px serif"; g.fillText("知练 · 动作体检卡", 40, 70);
+    g.fillStyle = "#F5F2EB"; g.font = "42px serif"; g.fillText(spec.name || "", 40, 130);
+    g.font = "22px sans-serif"; g.fillStyle = "rgba(245,242,235,0.62)"; g.fillText(spec.date, 40, 168);
+    g.fillStyle = "#F5F2EB"; g.font = "24px sans-serif";
     const lines = [
       `主视角 ${spec.primaryView}　${spec.primaryNote}`,
       `复查视角 ${spec.secondaryView}　${spec.secondaryNote}`,
@@ -3485,7 +3486,7 @@
         const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
         const sc = Math.min(box.w / Math.max(1, maxX - minX), box.h / Math.max(1, maxY - minY)) * 0.8;
         const ox = box.x + box.w / 2 - (minX + maxX) / 2 * sc, oy = box.y + box.h / 2 - (minY + maxY) / 2 * sc;
-        g.strokeStyle = "#C9A45C"; g.lineWidth = 3;
+        g.strokeStyle = "#E7A183"; g.lineWidth = 3;
         LIFT_BONES.forEach(([a, b]) => {
           if (!lm[a] || !lm[b]) return;
           g.beginPath(); g.moveTo(lm[a][0] * sc + ox, lm[a][1] * sc + oy); g.lineTo(lm[b][0] * sc + ox, lm[b][1] * sc + oy); g.stroke();
@@ -3702,4 +3703,17 @@
   $("bar").hidden = true;
   renderHome(); renderPeople(); renderSports(); renderModelState();
   bootHrImport();
+  window.CMApp = {
+    home() { show("home"); },
+    analyze() {
+      let w = "sprint";
+      try { w = localStorage.getItem("cm_world") || "sprint"; } catch (e) { /* 忽略 */ }
+      startNew(w === "lift" ? "clean" : "sprint");
+    },
+    posture() { FIT.pane = "posture"; openFit(); },
+    diet() { FIT.pane = "diet"; openFit(); },
+    getView() { return viewStack[viewStack.length - 1] || "home"; },
+    getFitPane() { return FIT.pane; },
+  };
+  if (window.CMUI && CMUI.onView) CMUI.onView("home");
 })();
