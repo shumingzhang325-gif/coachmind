@@ -3174,7 +3174,14 @@
     const reduced = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
     const importingHr = /(?:\?|&|#)import_hr(?:=|&|$|\?)/.test(location.search + location.hash);
     const opening = !seen && !reduced && !importingHr;   // 快捷指令导入时跳过开屏，直接确认写入
-    if (opening) playOpening(() => { reveal(); playHeroVid(); }); else { playHeroVid(); setTimeout(reveal, 300); }
+    const openingBox = $("opening");
+    if (opening) playOpening(() => { reveal(); playHeroVid(); });
+    else {
+      if (openingBox) { openingBox.hidden = true; openingBox.classList.remove("out", "still"); }
+      document.documentElement.classList.remove("cm-opening", "cm-opening-out");
+      document.documentElement.classList.add("cm-skip-opening");
+      playHeroVid(); setTimeout(reveal, 300);
+    }
   }
   // 首页封面视频已去掉；若旧节点还在则离开首页时暂停
   function playHeroVid() {
@@ -3199,8 +3206,15 @@
     let closed = false, playing = false, raf = 0, stillTimer = 0, autoTimer = 0;
     const close = () => {
       if (closed) return; closed = true; cancelAnimationFrame(raf); clearTimeout(stillTimer); clearTimeout(autoTimer);
-      box.classList.add("out"); done();
-      setTimeout(() => { box.hidden = true; box.classList.remove("out", "still"); try { vid.pause(); } catch (e) { /* 忽略 */ } }, 400);
+      box.classList.add("out");
+      document.documentElement.classList.add("cm-opening-out");
+      done();
+      setTimeout(() => {
+        box.hidden = true; box.classList.remove("out", "still");
+        document.documentElement.classList.remove("cm-opening", "cm-opening-out");
+        document.documentElement.classList.add("cm-skip-opening");
+        try { vid.pause(); } catch (e) { /* 忽略 */ }
+      }, 400);
     };
     const tick = () => { if (vid.duration) prog.style.transform = `scaleX(${Math.min(1, vid.currentTime / Math.max(vid.duration, 1.4))})`; raf = requestAnimationFrame(tick); };
     const still = () => {
@@ -3218,6 +3232,8 @@
         });
       }).catch(still);
     };
+    document.documentElement.classList.add("cm-opening");
+    document.documentElement.classList.remove("cm-skip-opening", "cm-opening-out");
     box.hidden = false;
     $("openGo").onclick = e => { e.stopPropagation(); close(); };
     $("openSkip").onclick = e => { e.stopPropagation(); close(); };

@@ -16,6 +16,13 @@ chk(/id="goFitNav"/.test(home) && /data-w="sprint"/.test(home) && /data-w="lift"
 chk(/href="#sportsSec"/.test(home) && /href="#peopleSec"/.test(home), "顶栏有项目与运动员入口");
 chk(/id="goFit"/.test(home) && /id="goLive"/.test(home) && /id="heroGo"/.test(home) && /id="goKb"/.test(home), "第一屏有四张功能卡");
 chk(/id="opening"/.test(html) && /id="openSkip"/.test(html), "开屏动画节点仍在");
+const head = html.slice(0, html.indexOf("</head>"));
+chk(/sessionStorage\.getItem\("cm_intro"\)/.test(head) && /cm-opening/.test(head) && /cm-skip-opening/.test(head), "head 同步判断开屏并锁定首帧");
+chk(html.indexOf('sessionStorage.getItem("cm_intro")') < html.indexOf("<body"), "开屏判断在 body 之前同步执行");
+chk(/html\.cm-opening #opening\[hidden\]/.test(head) && /html\.cm-skip-opening #opening/.test(head), "首次打开覆盖 hidden，同会话刷新直接隐藏开屏");
+chk(/prefers-reduced-motion/.test(head) && /import_hr/.test(head), "head 同步处理减少动态与心率导入");
+chk(!/sessionStorage\.setItem\("cm_intro"/.test(head), "head 只读 cm_intro，不提前写成已看过");
+chk(app.includes('classList.remove("cm-opening"') && app.includes("cm-skip-opening"), "开屏结束后去掉首帧锁定类");
 chk(app.includes('const hero = $("hero")') && app.includes("if (hero)"), "app.js 对 #hero 做了空值保护");
 chk(app.includes('const v = $("heroVid"); if (!v) return'), "app.js 对 #heroVid 做了空值保护");
 chk(app.includes('if ($("heroGo"))'), "app.js 对 #heroGo 做了空值保护");
