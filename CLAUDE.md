@@ -4,7 +4,7 @@ AI 运动科学教练系统。第一阶段是手机 Web App（GitHub Pages + iPh
 开发者：张书铭（Shuming），运动训练专业。用户界面全部用中文；回复用户也用中文。用户用 iPhone 16 Pro 测试，没有 Mac。
 
 线上地址：https://shumingzhang325-gif.github.io/coachmind/
-当前版本：v3.0（Service Worker 缓存名 coachmind-v32，每次发布都要加 1）
+当前版本：v3.0（Service Worker 缓存名 coachmind-v33，每次发布都要加 1）
 
 ## 文件
 - index.html：全部界面与样式（CSS 在 <style> 里，后面的规则覆盖前面的：依次是基础、皇家黑金、杂志封面风格、首页工作台）
@@ -90,6 +90,7 @@ AI 运动科学教练系统。第一阶段是手机 Web App（GitHub Pages + iPh
 - 黑色底 + 象牙白文字；金色只做点缀（小标题、细线、按钮细边框）。用户认为大面积金色“土”。
 - 字体：标题 Cinzel/Didot，斜体 Cormorant Garamond/Baskerville，中文宋体（Songti SC）。fonts/ 下的开源字体可选。
 - 不用网上的受版权保护图片；用户给的照片只是参考，不要直接使用。
+- Design 02（当前界面）：暖纸 `#F5F2EB`、黑曜石 `#111111`、陶土铜 `#B8532F`；刊头等高线、焦点卡 3D 倾斜、底部磁吸胶囊导航。视频/摄像头取景仍用深色底，保证骨架和杠铃轨迹清楚。
 
 ## 内容可信度
 - 所有文献 DOI 已在 PubMed 核对（Weyand 2000、Haugen 2019、Nagahara 2018、Suchomel 2015、Kipp 2011、Seitz 2014、de Villarreal 2012、Rumpf 2016、Issurin 2010、van Dyk 2019、Gabbett 2016、Jäger 2017、Kreider 2017、Mah 2011；v2.4 增补 Bosquet 2007、Mujika 2003、Hopkins 2009、Hewett 1996/1999、Heiderscheit 2011、Ramirez-Campillo 2018/2020）。不要编造文献。

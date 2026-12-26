@@ -6,7 +6,10 @@ const L = {}, self = { addEventListener: (t, f) => (L[t] = f), skipWaiting: () =
 const deleted = [];
 const caches = { keys: async () => ["coachmind-v1", "coachmind-offline-v1"], delete: async k => deleted.push(k), open: async () => ({ addAll: async () => {} }) };
 const ctx = new Function("self", "caches", "location", src + "; return { CACHE, CORE, OFFLINE };")(self, caches, { origin: "https://x" });
-chk(ctx.CACHE === "coachmind-v32", "缓存名 coachmind-v32");
+chk(ctx.CACHE === "coachmind-v33", "缓存名 coachmind-v33");
+chk(ctx.CORE.includes("ui.js"), "CORE 含 ui.js（Design 02 动效）");
+chk(ctx.CORE.includes("icon.svg"), "CORE 含 icon.svg");
+chk(ctx.CORE.includes("icon-512-maskable.png"), "CORE 含 maskable 图标");
 chk(ctx.CORE.includes("session.js"), "CORE 含 session.js（v2.3 一分钟备课）");
 chk(ctx.CORE.includes("fitness.js"), "CORE 含 fitness.js（健身增肌闭环）");
 chk(ctx.CORE.includes("food.js"), "CORE 含 food.js（中式健身食材与配餐）");
