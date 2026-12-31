@@ -901,6 +901,9 @@ details.kb-p[open] { border-color: rgba(201,164,92,0.5); }
 .fit-do .ok[disabled] { opacity: 0.45; }
 .fit-cal-btns { display: grid; gap: 8px; margin-top: 8px; }
 .fit-cal-btns .btn { width: 100%; }
+.fit-ready { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }
+.fit-ready label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+.fit-ready select { min-height: 44px; border: 0; border-radius: 10px; background: var(--sunk); padding: 0 10px; }
 .fit-alert { background: var(--red-soft); border: 1px solid rgba(208,103,76,0.45); border-radius: 14px; padding: 12px 14px; margin: 0 0 12px; }
 .fit-alert b { color: var(--red); }
 .fit-alert p { margin: 6px 0 0; font-size: 14px; overflow-wrap: anywhere; }
@@ -1529,7 +1532,7 @@ input[type="checkbox"]:checked::after { content: ""; width: 6px; height: 11px; b
 <!-- 健身增肌闭环 -->
 <section class="view fit-wrap" id="v-fit">
   <h2 class="big">健身增肌</h2>
-  <p class="lead">建档、器械、引导式视频动作扫描、骨节比例、课表执行、碳循环配餐和晨重校准连在一起。组次数、食材克重与热量为经验模板，需教练审核。</p>
+  <p class="lead">建档、器械、引导式视频动作扫描、骨节比例、课表执行、碳循环配餐和晨重校准连在一起。先守框架，饮食先开枪再瞄准。组次数、食材克重与热量为经验模板，需教练审核。</p>
   <div class="group">
     <div class="row"><label for="fitAthlete">运动员</label><select id="fitAthlete"></select></div>
   </div>
@@ -1684,6 +1687,7 @@ input[type="checkbox"]:checked::after { content: ""; width: 6px; height: 11px; b
 <script src="brain.js"></script>
 <script src="hrload.js"></script>
 <script src="session.js"></script>
+<script src="method.js"></script>
 <script src="fitness.js"></script>
 <script src="food.js"></script>
 <script src="moves.js"></script>

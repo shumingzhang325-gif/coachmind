@@ -4,7 +4,7 @@ AI 运动科学教练系统。第一阶段是手机 Web App（GitHub Pages + iPh
 开发者：张书铭（Shuming），运动训练专业。用户界面全部用中文；回复用户也用中文。用户用 iPhone 16 Pro 测试，没有 Mac。
 
 线上地址：https://shumingzhang325-gif.github.io/coachmind/
-当前版本：v3.0（Service Worker 缓存名 coachmind-v33，每次发布都要加 1）
+当前版本：v3.0（Service Worker 缓存名 coachmind-v34，每次发布都要加 1）
 
 ## 文件
 - index.html：全部界面与样式（CSS 在 <style> 里，后面的规则覆盖前面的：依次是基础、皇家黑金、杂志封面风格、首页工作台）
@@ -14,6 +14,7 @@ AI 运动科学教练系统。第一阶段是手机 Web App（GitHub Pages + iPh
 - brain.js：大脑（v2.1）：鉴别诊断。observationsFromRecords 把视频（用当前带误差的规则重新判断）、实时捕捉记录转成观察；reason 用 RULES（现象 → 可能原因先验 → 鉴别证据）算出各能力的分数和可信度，输出训练重点、推理链、还不能确定的、需要的测试、安全提醒。教练“不认同”的结论排除
 - hrload.js：心率负荷（v2.1，v2.5 个体化）：心率区间（乳酸阈 LTHR → 心率储备 Karvonen → 最大心率百分比）、Edwards TRIMP、30 分钟计时估算 LTHR、读取 TCX/GPX/CSV、快捷指令网址导入、sRPE 与心率负荷对照提示。档案字段 hrRest、lthr、lthrDate、lthrMethod、lthrPace
 - session.js：一分钟备课（v2.3）：build 把计划里的一天按可用时间、器材、直道长度、当天状态排成一堂课（顺序、分时间、压缩、代替方案）；finish/check 教练修改后自检；move/setMin/remove/add 修改；library 本阶段可加的内容；timeline 场边时间线；logSession 结束时写入 RPE 和时长。界面在 app.js 的“一分钟备课”“场边模式”两节；备好的课存在档案 sessions[日期]，条件存在 prepCtx
+- method.js：训练方法论层：疼痛部位不是问题部位、肩峰适配、框架红线、自由重量先行、一边 1.25 kg、状态减载、先开枪再瞄准饮食。纯计算，界面在健身增肌与动作分析。
 - fitness.js：健身增肌闭环：建档、停训适应、器械清单、引导式视频动作扫描（站姿/过顶深蹲/肩屈/髋铰链）与四面静态体态备用、骨节比例个体化、结构受限联动课表与器械、增肌周课表、碳循环饮食、镜头抓组（次数/Tempo/VBT 估 RIR/疲劳代偿）、一键打卡与语音解析、异常触发与解剖代偿档案。纯计算，界面在 app.js「健身增肌」。体态与扫描复用现有离线 PoseLandmarker。阈值与热量为经验模板，需教练审核。VBT 为 2D 相对速度估算，机位固定时更准。dietPlan 可接收 opts.extraKcal（晨重校准）
 - food.js：中式健身饮食（v2.8）：食材库（生重/熟重/干重、每 100 g 热量与三大营养素、掌心拳头勺子参考）、按当日碳循环目标拆 4 餐并给出克重、一键等量换食材、精称/食堂模式、勾选已吃与快捷补记、近 14 天晨重与周均对比、连续两周趋势给出 ±150 kcal 校准。配餐计算在本文件；晨重、勾选、换食材和校准值存在 localStorage（键 cm_food_v28:运动员id）。日期用 COACH.ymd / parseYmd
 - lift.js：举铁动作模式底座（v2.9，v3.0 扩到 10 大模式）：深蹲/髋铰链/水平推/垂直推/水平拉/垂直拉/单腿/核心抗旋/奥林匹克举重/跑跳 + 具体动作覆盖表。含免手触状态机（等待入框 → 准备稳定 1.5 秒 → 捕捉中 → 停顿 4 秒或离框后本组结算）、每组最多 1–2 句中文语音、连续代偿喊停、接力排查、组间对比与体检卡数据。纯计算；检测记录存在 localStorage（键 cm_lift_v29:运动员id）。日期用 COACH.ymd / parseYmd
@@ -80,6 +81,7 @@ AI 运动科学教练系统。第一阶段是手机 Web App（GitHub Pages + iPh
 - node test_fitness.js（健身增肌：停训降载、器械过滤、伤病替换、四面体态几何、骨节比例、视频动作扫描受限判定、受限联动课表器械、纠正映射、碳循环、镜头抓组、语音解析、异常触发、证据包、无效输入；v2.8 食材库生熟重、高/中/低碳配餐误差、等量换食材、晨重 ±150 kcal 校准与还原；v2.9 举铁动作全量映射、状态机入框/结束、语音限频与代偿喊停、接力排查、组间对比）
 - node test_home.js（首页工作台：无全屏杂志封面；顶栏与四张功能卡；旧封面节点空值保护）
 - node test_v30.js（v3.0：10 大动作模式、举重/RDL/自定义动作、One-Euro 与 3D 角、遮挡过滤、杠铃轨迹、体测修正、证据包与 DeepSeek 解析）
+- node test_method.js（体态因果映射、框架红线、自由重量顺序、微渐进/减载/分级、先开枪饮食与平台期分支）
 - 浏览器端：真实 MediaPipe 运行时在这个仓库的文件里，能联网时用 Playwright + Chromium 做端到端测试（注意用真实运行时，替身测不出 Emscripten 相关问题）。
 - 实时捕捉端到端：Chromium 加 --use-fake-device-for-media-stream --use-file-for-fake-video-capture=视频.y4m（ffmpeg 转 y4m）当摄像头。云端容器没有 GPU，只有 1–2 帧/秒，真机速度要在 iPhone 上看。Chromium 不支持 H.264，视频类测试用 VP9 副本。
 

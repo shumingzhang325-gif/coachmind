@@ -6,7 +6,8 @@ const L = {}, self = { addEventListener: (t, f) => (L[t] = f), skipWaiting: () =
 const deleted = [];
 const caches = { keys: async () => ["coachmind-v1", "coachmind-offline-v1"], delete: async k => deleted.push(k), open: async () => ({ addAll: async () => {} }) };
 const ctx = new Function("self", "caches", "location", src + "; return { CACHE, CORE, OFFLINE };")(self, caches, { origin: "https://x" });
-chk(ctx.CACHE === "coachmind-v33", "缓存名 coachmind-v33");
+chk(ctx.CACHE === "coachmind-v34", "缓存名 coachmind-v34");
+chk(ctx.CORE.includes("method.js"), "CORE 含 method.js（体态因果、框架红线与饮食校准）");
 chk(ctx.CORE.includes("ui.js"), "CORE 含 ui.js（Design 02 动效）");
 chk(ctx.CORE.includes("icon.svg"), "CORE 含 icon.svg");
 chk(ctx.CORE.includes("icon-512-maskable.png"), "CORE 含 maskable 图标");
