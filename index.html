@@ -981,9 +981,9 @@ details.kb-p[open] { border-color: rgba(201,164,92,0.5); }
 .layer p { margin: 4px 0; font-size: 14px; color: var(--ink); }
 .ai-box { margin-top: 12px; }
 .ai-box textarea { width: 100%; min-height: 140px; border: 0; border-radius: 12px; background: var(--sunk); padding: 12px; font-size: 13px; }
-.ai-set { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 30; display: grid; place-items: end center; padding: 16px; }
+.ai-set { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 50; display: grid; place-items: end center; padding: 16px; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
 .ai-set[hidden] { display: none !important; }
-.ai-card { width: min(520px, 100%); background: var(--surface); border-radius: 18px 18px 12px 12px; padding: 16px; }
+.ai-card { width: min(520px, 100%); max-height: calc(100dvh - 32px - env(safe-area-inset-bottom)); overflow: auto; background: var(--surface); border-radius: 18px 18px 12px 12px; padding: 16px; }
 .ai-card h3 { margin: 0 0 8px; }
 .ai-card p, .ai-card label { display: block; color: var(--muted); font-size: 13px; margin-top: 8px; }
 .ai-out { white-space: pre-wrap; font-size: 14px; line-height: 1.55; }
@@ -1788,10 +1788,10 @@ input[type="checkbox"]:checked::after { content: ""; width: 6px; height: 11px; b
 <div class="ai-set" id="aiSetBox" hidden>
   <div class="ai-card" role="dialog" aria-labelledby="aiSetTitle">
     <h3 id="aiSetTitle">DeepSeek 设置</h3>
-    <p>API Key 只保存在这台设备的浏览器里，不会上传到仓库，也不会写进代码。未填 Key 时，本地四层报告仍完整可用，可一键复制证据包。</p>
-    <label>API Base URL<input id="dsBase" placeholder="https://api.deepseek.com"></label>
+    <p>默认代理：<code>https://coachmind-deepseek-proxy.vercel.app</code>。使用该 Vercel 代理时，Key 可以留空；填写个人 Key 则会覆盖。也可改回 <code>https://api.deepseek.com</code> 或自己的代理。Key 只存在本机。</p>
+    <label>API Base URL<input id="dsBase" placeholder="https://coachmind-deepseek-proxy.vercel.app"></label>
     <label>模型<select id="dsModel"><option value="deepseek-chat">deepseek-chat</option><option value="deepseek-reasoner">deepseek-reasoner</option></select></label>
-    <label>API Key<input id="dsKey" type="password" placeholder="只存在本机 localStorage" autocomplete="off"></label>
+    <label>API Key<input id="dsKey" type="password" placeholder="使用 Vercel 代理时可留空" autocomplete="off"></label>
     <button class="btn go" type="button" id="dsSave" style="width:100%;margin-top:10px">保存到本机</button>
     <button class="btn quiet" type="button" id="dsClose" style="width:100%;margin-top:8px">关闭</button>
   </div>

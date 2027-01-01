@@ -2856,8 +2856,8 @@
     if (!window.MOVES) { out.innerHTML = `<p class="lead">动作库未加载，无法组装证据包。</p>`; return; }
     const profile = athleteProfileOf();
     const evidence = window.LIFT && LIFT.evidenceFromLive ? LIFT.evidenceFromLive(r, profile) : "";
-    if (!MOVES.hasAiKey() && !(MOVES.loadAiSettings().baseUrl || "").includes("workers.dev")) {
-      out.innerHTML = `<p class="lead">未配置 DeepSeek Key。本机诊断已经给出对称、稳定、框架和下一组改法。可到动作分析页的“DeepSeek 设置”填入 Key，Key 只存在本机。</p>`;
+    if (!(MOVES.canUseAi ? MOVES.canUseAi() : MOVES.hasAiKey())) {
+      out.innerHTML = `<p class="lead">未配置 DeepSeek Key。本机诊断已经给出对称、稳定、框架和下一组改法。可到动作分析页的“DeepSeek 设置”填入 Key，Key 只存在本机。若使用默认 Vercel 代理，Key 可以留空。</p>`;
       return;
     }
     const s = MOVES.loadAiSettings();
@@ -2868,12 +2868,13 @@
       if (s.apiKey) headers.Authorization = "Bearer " + s.apiKey;
       const res = await fetch(url, { method: "POST", headers, body: JSON.stringify(MOVES.buildChatBody(evidence, s)) });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error((data.error && (data.error.message || data.error)) || ("接口返回 " + res.status));
+      if (!res.ok) throw new Error(MOVES.aiHttpError ? MOVES.aiHttpError(res.status, data, s.baseUrl) : ((data.error && (data.error.message || data.error)) || ("接口返回 " + res.status)));
       const parsed = MOVES.parseDeepSeek(data);
       MOVES.cacheAi("live-" + (LV.drill || "lift") + "-" + todayStr(), { text: parsed.text, moveId: LV.drill });
       out.innerHTML = formatAi(parsed.text);
     } catch (e) {
-      out.innerHTML = `<p class="lead">这次没有连上 DeepSeek：${esc(e && e.message ? e.message : "网络或跨域限制")}。本机诊断仍然有效，也可把 Base URL 改成自己的代理。</p>`;
+      const msg = e && e.message ? e.message : "网络或跨域限制";
+      out.innerHTML = `<p class="lead">${/未配置 DeepSeek Key|DEEPSEEK_API_KEY/.test(msg) ? esc(msg) : `这次没有连上 DeepSeek：${esc(msg)}。本机诊断仍然有效，也可把 Base URL 改成自己的代理。`}</p>`;
     }
   }
   // 汇总：指标、每一次的记录、主要问题 + 提示语 + 背后的原理；可以保存到训练记录
@@ -4236,7 +4237,7 @@
     if ($("evidencePack")) $("evidencePack").value = S.evidenceText;
     if ($("aiOut")) {
       const cached = S.aiText || (window.MOVES && MOVES.loadAiCache(S.savedId || S.moveId) || {}).text || "";
-      $("aiOut").innerHTML = cached ? formatAi(cached) : (window.MOVES && MOVES.hasAiKey() ? "" : `<p class="lead">未配置 DeepSeek Key。本地四层报告已完整给出。可一键复制证据包，或点“DeepSeek 设置”填入 Key 解锁 AI 深度推理。Key 只存在本机。</p>`);
+      $("aiOut").innerHTML = cached ? formatAi(cached) : (window.MOVES && (MOVES.canUseAi ? MOVES.canUseAi() : MOVES.hasAiKey()) ? "" : `<p class="lead">未配置 DeepSeek Key。本地四层报告已完整给出。可一键复制证据包，或点“DeepSeek 设置”填入 Key 解锁 AI 深度推理。Key 只存在本机。若使用默认 Vercel 代理，Key 可以留空。</p>`);
     }
   }
   function formatAi(text) {
@@ -4252,8 +4253,8 @@
   async function runDeepSeek() {
     if (!window.MOVES) return;
     if (!S.evidenceText) renderMoveLayers();
-    if (!MOVES.hasAiKey() && !(MOVES.loadAiSettings().baseUrl || "").includes("workers.dev")) {
-      toast("请先在设置里填写 API Key，或改用自己的代理地址");
+    if (!(MOVES.canUseAi ? MOVES.canUseAi() : MOVES.hasAiKey())) {
+      toast("请先在设置里填写 API Key，或改用代理地址");
       openAiSet(); return;
     }
     const s = MOVES.loadAiSettings();
@@ -4264,13 +4265,14 @@
       if (s.apiKey) headers.Authorization = "Bearer " + s.apiKey;
       const res = await fetch(url, { method: "POST", headers, body: JSON.stringify(MOVES.buildChatBody(S.evidenceText, s)) });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error((data.error && (data.error.message || data.error)) || ("接口返回 " + res.status));
+      if (!res.ok) throw new Error(MOVES.aiHttpError ? MOVES.aiHttpError(res.status, data, s.baseUrl) : ((data.error && (data.error.message || data.error)) || ("接口返回 " + res.status)));
       const parsed = MOVES.parseDeepSeek(data);
       S.aiText = parsed.text;
       MOVES.cacheAi(S.savedId || Date.now(), { text: parsed.text, moveId: S.moveId });
       $("aiOut").innerHTML = formatAi(parsed.text);
     } catch (e) {
-      $("aiOut").innerHTML = `<p class="lead">这次没有连上 DeepSeek：${esc(e && e.message ? e.message : "网络或跨域限制")}。可复制证据包，或把 Base URL 改成 Cloudflare Worker 代理。</p>`;
+      const msg = e && e.message ? e.message : "网络或跨域限制";
+      $("aiOut").innerHTML = `<p class="lead">${/未配置 DeepSeek Key|DEEPSEEK_API_KEY/.test(msg) ? esc(msg) : `这次没有连上 DeepSeek：${esc(msg)}。可复制证据包，或把 Base URL 改回官方地址并填写 Key。`}</p>`;
     }
   }
   function openAiSet() {
@@ -4305,7 +4307,7 @@
   if ($("aiSetBtn")) $("aiSetBtn").onclick = () => openAiSet();
   if ($("dsClose")) $("dsClose").onclick = () => { $("aiSetBox").hidden = true; };
   if ($("dsSave")) $("dsSave").onclick = () => {
-    MOVES.saveAiSettings({ baseUrl: $("dsBase").value.trim() || "https://api.deepseek.com", model: $("dsModel").value, apiKey: $("dsKey").value.trim() });
+    MOVES.saveAiSettings({ baseUrl: $("dsBase").value.trim() || MOVES.defaultAiSettings().baseUrl, model: $("dsModel").value, apiKey: $("dsKey").value.trim() });
     $("aiSetBox").hidden = true; toast("DeepSeek 设置已保存在本机"); renderMoveLayers();
   };
 

@@ -155,14 +155,16 @@ console.log("\n证据包与 DeepSeek 解析");
   check(raw.ok && raw.sections.cause.includes("B"), "纯文本回复也能分段");
 
   const s0 = MOVES.defaultAiSettings();
-  check(s0.baseUrl === "https://api.deepseek.com" && s0.model === "deepseek-chat" && s0.apiKey === "", "默认 Base URL 与模型，Key 为空");
+  check(s0.baseUrl === "https://coachmind-deepseek-proxy.vercel.app" && s0.model === "deepseek-chat" && s0.apiKey === "", "默认 Base URL 为 Vercel 代理，Key 为空");
   MOVES.saveAiSettings({ baseUrl: "https://example.workers.dev", model: "deepseek-reasoner", apiKey: "local-only" });
   const s1 = MOVES.loadAiSettings();
   check(s1.baseUrl === "https://example.workers.dev" && s1.model === "deepseek-reasoner" && s1.apiKey === "local-only", "设置只写在本地存储");
   const body = MOVES.buildChatBody(pack, s1);
   check(body.model === "deepseek-reasoner" && body.messages[0].role === "system" && body.messages[1].content.includes("证据包"), "请求体含系统提示与证据包");
+  MOVES.saveAiSettings({ baseUrl: "https://api.deepseek.com", apiKey: "" });
+  check(!MOVES.hasAiKey(), "直连官方地址且清空 Key 后回到未配置状态");
   MOVES.saveAiSettings({ apiKey: "" });
-  check(!MOVES.hasAiKey(), "清空 Key 后回到未配置状态");
+  check(MOVES.hasAiKey() && MOVES.loadAiSettings().baseUrl === "https://coachmind-deepseek-proxy.vercel.app", "清空 Key 后回到默认 Vercel 代理，可无 Key 调用");
 }
 
 console.log(fail ? `\n${fail} 项失败 ✗` : "\n全部通过 ✓");

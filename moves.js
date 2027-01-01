@@ -822,32 +822,77 @@
     "语气具体、可执行。阈值与处方需提醒“需教练审核”。",
   ].join("\n");
 
+  const DEFAULT_AI_BASE = "https://coachmind-deepseek-proxy.vercel.app";
+  const OFFICIAL_AI_BASE = "https://api.deepseek.com";
+  function normalizeAiBase(url) {
+    return String(url || "").trim().replace(/\/$/, "");
+  }
+  function aiHostname(baseUrl) {
+    const raw = normalizeAiBase(baseUrl);
+    if (!raw) return "";
+    try {
+      const href = /^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : "https://" + raw;
+      return new URL(href).hostname.toLowerCase();
+    } catch (e) { return ""; }
+  }
+  function isOfficialDeepSeek(baseUrl) {
+    return aiHostname(baseUrl) === "api.deepseek.com";
+  }
+  // 代理（vercel.app / workers.dev / 其它非官方源）可由服务端持有 Key，本机可以不填
+  function isKeylessProxy(baseUrl) {
+    const host = aiHostname(baseUrl);
+    if (!host) return false;
+    return host !== "api.deepseek.com";
+  }
   function defaultAiSettings() {
-    return { baseUrl: "https://api.deepseek.com", model: "deepseek-chat", apiKey: "" };
+    return { baseUrl: DEFAULT_AI_BASE, model: "deepseek-chat", apiKey: "" };
   }
   function loadAiSettings() {
     try {
       const raw = store().getItem(STORE_AI);
-      const x = raw ? JSON.parse(raw) : {};
       const d = defaultAiSettings();
+      if (!raw) return d;
+      const x = JSON.parse(raw) || {};
+      const apiKey = String(x.apiKey || "");
+      let baseUrl = normalizeAiBase(x.baseUrl || d.baseUrl);
+      // 从未改过旧默认官方地址、且本机没有 Key：自动改走 Vercel 代理
+      const legacyDefault = !x.baseUrl || normalizeAiBase(x.baseUrl) === OFFICIAL_AI_BASE;
+      if (!apiKey && legacyDefault && x.keepOfficial !== true) baseUrl = d.baseUrl;
       return {
-        baseUrl: String(x.baseUrl || d.baseUrl).replace(/\/$/, ""),
+        baseUrl,
         model: x.model === "deepseek-reasoner" ? "deepseek-reasoner" : "deepseek-chat",
-        apiKey: String(x.apiKey || ""),
+        apiKey,
       };
     } catch (e) { return defaultAiSettings(); }
   }
   function saveAiSettings(s) {
     const d = defaultAiSettings();
+    const baseUrl = normalizeAiBase(s && s.baseUrl || d.baseUrl);
     const clean = {
-      baseUrl: String(s && s.baseUrl || d.baseUrl).replace(/\/$/, ""),
+      baseUrl,
       model: s && s.model === "deepseek-reasoner" ? "deepseek-reasoner" : "deepseek-chat",
       apiKey: String(s && s.apiKey || ""),
+      keepOfficial: isOfficialDeepSeek(baseUrl),
     };
     store().setItem(STORE_AI, JSON.stringify(clean));
-    return clean;
+    return { baseUrl: clean.baseUrl, model: clean.model, apiKey: clean.apiKey };
   }
-  function hasAiKey() { return !!loadAiSettings().apiKey; }
+  function canUseAi(settings) {
+    const s = settings || loadAiSettings();
+    return !!(s && (s.apiKey || isKeylessProxy(s.baseUrl)));
+  }
+  function hasAiKey() { return canUseAi(); }
+  function aiHttpError(status, data, baseUrl) {
+    const raw = data && data.error;
+    const msg = String((raw && (raw.message || raw)) || (typeof data === "string" ? data : "") || "");
+    if (Number(status) === 401 && /未配置 DeepSeek Key/.test(msg)) {
+      if (/vercel\.app/i.test(String(baseUrl || ""))) {
+        return "代理返回「未配置 DeepSeek Key」。请在 Vercel 项目的 Environment Variables 中添加 DEEPSEEK_API_KEY，或在「DeepSeek 设置」里粘贴个人 Key。";
+      }
+      return "接口返回「未配置 DeepSeek Key」。请在「DeepSeek 设置」里粘贴个人 Key，或改用已配置密钥的代理。";
+    }
+    return msg || ("接口返回 " + status);
+  }
   function buildChatBody(evidence, settings) {
     const s = settings || loadAiSettings();
     return {
@@ -915,7 +960,8 @@
     OneEuro, Smoother, filterVisibility, smoothSequence,
     jointAngle, ang2, ang3, frameMetrics, seriesOf, barPath, tripleExtension,
     baselineOf, adjustThresholds, evaluateLayers, analyzeMove,
-    evidencePack, defaultAiSettings, loadAiSettings, saveAiSettings, hasAiKey,
+    evidencePack, defaultAiSettings, loadAiSettings, saveAiSettings, hasAiKey, canUseAi,
+    isKeylessProxy, isOfficialDeepSeek, aiHttpError, DEFAULT_AI_BASE, OFFICIAL_AI_BASE,
     buildChatBody, parseDeepSeek, cacheAi, loadAiCache,
     pinyinOf, initialsOf, ymd, parseYmd,
   };
