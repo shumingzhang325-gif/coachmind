@@ -4,7 +4,7 @@ AI 运动科学教练系统。第一阶段是手机 Web App（GitHub Pages + iPh
 开发者：张书铭（Shuming），运动训练专业。用户界面全部用中文；回复用户也用中文。用户用 iPhone 16 Pro 测试，没有 Mac。
 
 线上地址：https://shumingzhang325-gif.github.io/coachmind/
-当前版本：v3.0（Service Worker 缓存名 coachmind-v35，每次发布都要加 1）
+当前版本：v3.0（Service Worker 缓存名 coachmind-v36，每次发布都要加 1）
 
 ## 文件
 - index.html：全部界面与样式（CSS 在 <style> 里，后面的规则覆盖前面的：依次是基础、皇家黑金、杂志封面风格、首页工作台）
@@ -84,6 +84,7 @@ AI 运动科学教练系统。第一阶段是手机 Web App（GitHub Pages + iPh
 - node test_v30.js（v3.0：10 大动作模式、举重/RDL/自定义动作、One-Euro 与 3D 角、遮挡过滤、杠铃轨迹、体测修正、证据包与 DeepSeek 解析）
 - node test_method.js（体态因果映射、框架红线、自由重量顺序、微渐进/减载/分级、先开枪饮食与平台期分支）
 - node test_replay3d.js（3D 投影与机位、重心/肩髋膝对称、时间轴红标、worldLandmarks 捕捉与回退）
+- node test_lift.js（举铁实时：上斜哑铃卧推躺姿与坐姿上肢过上肢门槛、HUD 肘角/肩角/躯干、计数；站立深蹲仍过滤半身幻觉）
 - 浏览器端：真实 MediaPipe 运行时在这个仓库的文件里，能联网时用 Playwright + Chromium 做端到端测试（注意用真实运行时，替身测不出 Emscripten 相关问题）。
 - 实时捕捉端到端：Chromium 加 --use-fake-device-for-media-stream --use-file-for-fake-video-capture=视频.y4m（ffmpeg 转 y4m）当摄像头。云端容器没有 GPU，只有 1–2 帧/秒，真机速度要在 iPhone 上看。Chromium 不支持 H.264，视频类测试用 VP9 副本。
 

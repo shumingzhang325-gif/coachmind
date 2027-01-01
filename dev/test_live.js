@@ -233,6 +233,45 @@ console.log("\n手机倾斜时的高抬腿（找错实验中发现：倾斜 6° 
   }
 }
 
+console.log("\n躺姿卧推：站立体测门槛不能误报成“全身没入镜”");
+{
+  const blankU = () => Array.from({ length: 33 }, () => [NaN, NaN, 0.2]);
+  function inclinePose({ elbowDeg = 160, trunk = 72, hideLegs = false } = {}) {
+    const f = blankU();
+    const put = (i, p, v = 0.95) => { f[i] = [p[0], p[1], v]; };
+    const hip = [560, 520];
+    const tr = trunk * Math.PI / 180;
+    const sh = [hip[0] - 190 * Math.sin(tr), hip[1] - 190 * Math.cos(tr)];
+    const elb = [sh[0] + 55, sh[1] + 25];
+    const sx = sh[0] - elb[0], sy = sh[1] - elb[1];
+    const a = elbowDeg * Math.PI / 180;
+    const wr0 = [elb[0] + sx * Math.cos(a) - sy * Math.sin(a), elb[1] + sx * Math.sin(a) + sy * Math.cos(a)];
+    const fl = Math.hypot(wr0[0] - elb[0], wr0[1] - elb[1]) || 1;
+    const wr = [elb[0] + (wr0[0] - elb[0]) * 85 / fl, elb[1] + (wr0[1] - elb[1]) * 85 / fl];
+    put(K.lh, hip); put(K.rh, [hip[0] + 6, hip[1] + 4], 0.7);
+    put(K.ls, sh); put(K.rs, [sh[0] + 8, sh[1] + 4], 0.7);
+    put(K.le, elb); put(K.re, [elb[0] + 6, elb[1] + 4], 0.7);
+    put(K.lw, wr); put(K.rw, [wr[0] + 6, wr[1] + 4], 0.7);
+    put(K.nose, [sh[0] - 30, sh[1] - 20]);
+    if (!hideLegs) {
+      put(K.lk, [hip[0] + 90, hip[1] + 40]); put(K.rk, [hip[0] + 96, hip[1] + 44], 0.7);
+      put(K.la, [hip[0] + 170, hip[1] + 55]); put(K.ra, [hip[0] + 176, hip[1] + 59], 0.7);
+    }
+    return f;
+  }
+  const pose = inclinePose({});
+  const standF = LIVE.features(pose, { mode: "stand" });
+  const upperF = LIVE.features(pose, { mode: "upper" });
+  check(!standF.reliable && standF.reclined, `侧面躺姿躯干 ${standF.trunk.toFixed(0)}°、脚靠近髋：站立门槛不通过`);
+  check(upperF.reliable && Number.isFinite(upperF.elbow) && Number.isFinite(upperF.shoulder), `同一帧上肢门槛通过，肘角 ${upperF.elbow.toFixed(0)}°`);
+  check(LIVE.features(inclinePose({ hideLegs: true }), { mode: "upper" }).reliable, "小腿被凳挡住时上肢门槛仍通过");
+  const s = LIVE.Session("squat"); let st;
+  for (let i = 0; i < 8; i++) st = s.push(pose, i / 30);
+  check(/躺姿|倾斜/.test(st.viewMsg) && /卧推|举铁/.test(st.viewMsg), `误选深蹲时提示切换动作：“${st.viewMsg.replace(/\n/g, " ")}”`);
+  check(!/全身没有完整入镜/.test(st.viewMsg), "躺姿不再误报全身没有完整入镜");
+  check(s.summary().n === 0, "误选深蹲时躺姿不计次");
+}
+
 console.log("\n去抖动：One-Euro 滤波减少静止抖动");
 {
   const f = LIVE.OneEuro(), xs = [], ys = [];
