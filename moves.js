@@ -226,9 +226,21 @@
     store().setItem(STORE_CUSTOM, JSON.stringify(list.slice(0, 80)));
     return list;
   }
+  const VIEW_FIX = {
+    lateral: { view: "front", view2: "side", viewName: "正面", view2Name: "侧面",
+      guide: "正对镜头，上半身入镜。看左右高度是否一致、有没有耸肩。",
+      relay: "正面可直接看左右对称与耸肩。如需看肩胛平面前倾轨迹，下次可补拍侧面。" },
+    cableLateral: { view: "front", view2: "side", viewName: "正面", view2Name: "侧面",
+      guide: "正对镜头，上半身入镜。看左右高度是否一致、有没有耸肩。",
+      relay: "正面可直接看左右对称与耸肩。如需看肩胛平面前倾轨迹，下次可补拍侧面。" },
+  };
+  function applyViewFix(m) {
+    if (!m || !VIEW_FIX[m.id]) return m;
+    return Object.assign(m, VIEW_FIX[m.id]);
+  }
   function catalog() {
     const custom = loadCustom().map(c => decorate(Object.assign({ custom: true, engine: "general", bar: c.pattern === "olympic" || c.pattern === "hinge" || c.pattern === "squat" }, c)));
-    return builtin().concat(custom);
+    return builtin().concat(custom).map(applyViewFix);
   }
   function byId(id) {
     return catalog().find(m => m.id === id) || null;

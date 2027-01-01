@@ -79,7 +79,8 @@
   window.__cmState = S;        // 便于排查问题
   // 实时动作捕捉的状态（放在前面：show() 离开页面时要用它关摄像头）
   const LV = { drill: "squat", kind: "test", facing: "environment", voice: true, stream: null, running: false, session: null, smoother: null, raf: 0, vfc: 0,
-    t0: 0, n: 0, fpsT: 0, fpsN: 0, fps: 0, lastSpoken: "", lastSpokenT: 0, lastReps: 0, viewing: null };
+    t0: 0, n: 0, fpsT: 0, fpsN: 0, fps: 0, lastSpoken: "", lastSpokenT: 0, lastReps: 0, viewing: null,
+    clip: [], lastClipT: -1, replay: null, lastResult: null };
   const LF = { exId: "", view: "", facing: "environment", voice: true, stream: null, running: false, session: null, raf: 0, vfc: 0,
     t0: 0, lastLm: null, lastKey: null, athleteId: null, fromFit: false, feel: "", result: null, compare: null, relay: null };
   let viewStack = ["home"];
@@ -2413,11 +2414,16 @@
       $("liveUnit").textContent = "次";
     }
     if ($("liveGuide")) {
-      const guide = M ? `${M.relay || ""}`.trim() : "";
+      const guide = M ? `${M.viewName || ""}　${M.guide || ""}`.trim() : "";
       $("liveGuide").hidden = !guide;
       $("liveGuide").textContent = guide;
     }
-    if (M) setCamFrame($("liveFrame"), M.view, M.viewName);
+    if (M) {
+      const cfg = window.LIFT ? LIFT.configOf(LV.drill) : null;
+      const view = (cfg && cfg.primaryView) || M.view;
+      const label = view === "front" ? "正面" : view === "back" ? "背面" : (M.viewName || "正侧面");
+      setCamFrame($("liveFrame"), view === "side45" ? "side45" : view, label);
+    }
     else if (D) setCamFrame($("liveFrame"), D.view === "front" ? "front" : "side", D.view === "front" ? "正面" : "正侧面");
   }
   function speak(text) {
@@ -2448,9 +2454,11 @@
     idle.hidden = true; $("liveHud").hidden = false;
     $("liveStart").disabled = false; $("liveStart").textContent = "结束"; $("liveSummary").innerHTML = "";
     LV.liftMode = !(LIVE.DRILLS.find(d => d.id === LV.drill));
-    LV.session = LV.liftMode && window.LIFT ? LIFT.Session(LV.drill, { view: (window.MOVES && MOVES.byId(LV.drill) && MOVES.byId(LV.drill).view) || "side" }) : LIVE.Session(LV.drill);
+    const liftCfg = LV.liftMode && window.LIFT ? LIFT.configOf(LV.drill) : null;
+    LV.session = LV.liftMode && window.LIFT ? LIFT.Session(LV.drill, { view: (liftCfg && liftCfg.primaryView) || "side" }) : LIVE.Session(LV.drill);
     LV.smoother = window.MOVES ? MOVES.Smoother({ explosive: LV.drill === "cmj" || (MOVES.byId(LV.drill) && MOVES.byId(LV.drill).pattern === "olympic") }) : LIVE.Smoother();
     LV.running = true; LV.t0 = performance.now(); LV.n = 0; LV.fpsT = LV.t0; LV.fpsN = 0; LV.lastReps = 0; LV.lastSpoken = "";
+    LV.clip = []; LV.lastClipT = -1; LV.replay = null; LV.lastResult = null;
     const step = () => {
       if (!LV.running) return;
       liveFrame(lm, cam);
@@ -2482,6 +2490,7 @@
     LV.lastLm = sm;
     const st = LV.session.push(sm, t);
     LV.fpsN++; if (now - LV.fpsT > 1000) { LV.fps = LV.fpsN * 1000 / (now - LV.fpsT); LV.fpsN = 0; LV.fpsT = now; $("liveFps").textContent = `识别 ${LV.fps.toFixed(0)} 帧/秒${LV.fps < 15 ? "（偏低：跳高、步频误差会变大）" : ""}`; }
+    if (LV.liftMode) pushLiveClip(sm, LV.world, t, st);
     if (LV.liftMode) {
       const lines = (st.hud && st.hud.length) ? st.hud : (window.LIFT && LIFT.hudLines ? LIFT.hudLines(st.cfg, st.feat) : []);
       $("liveReps").textContent = String(st.reps || 0);
@@ -2550,8 +2559,166 @@
     if (showSum && wasRunning && LV.session) {
       if (LV.liftMode) {
         const r = LV.session.result ? LV.session.result() : LV.session.forceSettle();
-        $("liveSummary").innerHTML = `<div class="msg"><b>${esc((window.MOVES && MOVES.byId(LV.drill) && MOVES.byId(LV.drill).name) || LV.drill)}</b><br>完成 ${r.reps || 0} 次　稳定度 ${r.stability ?? "–"}　对称性 ${r.symmetry ?? "–"}${(window.MOVES && MOVES.byId(LV.drill) ? "<br>" + esc(MOVES.byId(LV.drill).relay) : "")}</div>`;
+        renderLiveLiftSummary(r, true);
       } else renderLiveSummary(LV.session.summary(), true);
+    }
+  }
+  function copyLm(lm) { return lm ? lm.map(p => (p ? p.slice() : p)) : null; }
+  function pushLiveClip(lm, world, t, st) {
+    if (!lm) return;
+    if (LV.lastClipT >= 0 && t - LV.lastClipT < 1 / 12) return;
+    LV.lastClipT = t;
+    const tags = [];
+    if (st && st.faults && st.faults.length) tags.push(st.faults[st.faults.length - 1].key);
+    LV.clip.push({ t, lm: copyLm(lm), world: copyLm(world), tags, reps: st && st.reps || 0 });
+    if (LV.clip.length > 240) LV.clip.shift();
+  }
+  function liveClipPack(result) {
+    const pose = (LV.clip || []).map(f => f.lm);
+    const world = (LV.clip || []).map(f => f.world);
+    const times = (LV.clip || []).map(f => f.t);
+    if (window.LIFT && LIFT.liveReplayPack) return LIFT.liveReplayPack(pose, world, result, { times, srcFps: 12, fps: 12, cap: 240, W: 360, H: 640 });
+    return { pose, world, timeline: { events: [], redCount: 0, phases: [] }, n: pose.length, fps: 12 };
+  }
+  function renderLiveLiftSummary(r, canSave) {
+    const name = (window.MOVES && MOVES.byId(LV.drill) && MOVES.byId(LV.drill).name) || (r && r.name) || LV.drill;
+    const pack = liveClipPack(r);
+    LV.lastResult = r; LV.replay = { pack, i: 0, cam: window.REPLAY3D ? REPLAY3D.camFromPreset("front") : null, playing: 0 };
+    const hint = r.complementary && r.complementary.text ? r.complementary.text : "";
+    const badge = r.viewBadge || (r.detectedView === "front" ? "已按正面视角分析" : r.detectedView === "side" ? "已按侧面视角分析" : "");
+    $("liveSummary").innerHTML = `<div class="live-sum live-lift" id="liveLiftSum">
+      <h3>${esc(name)}</h3>
+      ${badge ? `<div class="view-badge">${esc(badge)}</div>` : ""}
+      <div class="kv">
+        <div><span>次数</span><b>${r.reps || 0}</b></div>
+        <div><span>稳定度</span><b>${r.stability ?? "–"}</b></div>
+        <div><span>对称性</span><b>${r.symmetry ?? "–"}</b></div>
+        <div><span>有效框架</span><b>${r.effectiveReps ?? "–"}</b></div>
+      </div>
+      <h4>对称性扣分明细</h4><ul>${(r.symmetryNotes || ["本组对称数据不足"]).map(x => `<li>${esc(x)}</li>`).join("")}</ul>
+      <h4>稳定度扣分明细</h4><ul>${(r.stabilityNotes || ["本组稳定数据不足"]).map(x => `<li>${esc(x)}</li>`).join("")}</ul>
+      <div class="framework"><b>框架红线</b><p>${esc(r.frameworkText || "框架检查未完成")}</p></div>
+      <h4>下一组直接改法</h4><ol class="cues">${(r.nextCues || []).map(x => `<li>${esc(x)}</li>`).join("")}</ol>
+      ${hint ? `<p class="lead" style="font-size:13px;margin-top:10px">${esc(hint)}</p>` : ""}
+      <div class="live-replay" id="liveReplay">
+        <h4>3D 骨架回放</h4>
+        <div class="replay-3d"><canvas id="liveSkel3d" width="640" height="360" aria-label="实时举铁 3D 骨架回放"></canvas></div>
+        <div class="cam-pills" id="liveCamPills" role="group" aria-label="3D 机位">
+          <button type="button" data-cam="free">自由</button>
+          <button type="button" data-cam="front" aria-pressed="true">正面</button>
+          <button type="button" data-cam="side">侧面</button>
+          <button type="button" data-cam="back">背面</button>
+          <button type="button" data-cam="top">俯视</button>
+        </div>
+        <div class="phase-tl">
+          <div class="trk" id="livePhaseTrk" role="slider" aria-label="代偿时间轴" tabindex="0"></div>
+          <p class="phase-why" id="livePhaseWhy">拖动 3D 画面可旋转；红点是对称下降、耸肩或晃动的那一帧。</p>
+        </div>
+        <input type="range" id="livePlayScrub" min="0" max="${Math.max(0, (pack.n || 1) - 1)}" value="0" aria-label="回放帧" style="width:100%;margin-top:8px">
+      </div>
+      <p class="lead" style="font-size:12px;margin-top:10px">实时测量用于练习中的反馈。阈值为经验值，需教练审核，不作医疗诊断。</p>
+      ${canSave && r.reps ? `<button class="btn go" id="liveLiftSave" style="width:100%;margin-top:8px">保存到本次训练记录</button>` : ""}
+      <button class="btn" id="liveLiftAi" style="width:100%;margin-top:8px">AI 解剖深度点评</button>
+      <div class="live-ai" id="liveAiOut"></div>
+    </div>`;
+    bindLiveReplay();
+    const sv = $("liveLiftSave");
+    if (sv) sv.onclick = () => saveLiveLift(r);
+    if ($("liveLiftAi")) $("liveLiftAi").onclick = () => runLiveLiftAi(r);
+  }
+  function bindLiveReplay() {
+    const cv = $("liveSkel3d"); if (!cv || !window.REPLAY3D || !LV.replay) return;
+    const ctx = cv.getContext("2d");
+    const draw = () => {
+      const R = LV.replay; if (!R || !R.pack) return;
+      const i = Math.max(0, Math.min((R.pack.n || 1) - 1, R.i || 0));
+      const cssW = cv.clientWidth || 320, cssH = cv.clientHeight || 260;
+      const dpr = window.devicePixelRatio || 1;
+      cv.width = Math.round(cssW * dpr); cv.height = Math.round(cssH * dpr);
+      const world = (R.pack.world && R.pack.world[i]) || (R.pack.pose[i] && REPLAY3D.synthWorldFrom2d(R.pack.pose[i], { W: 360, H: 640 }));
+      const pose = R.pack.pose[i];
+      const sym = REPLAY3D.frameSymmetry(world, pose);
+      REPLAY3D.renderFrame(ctx, world, R.cam, { symmetry: sym, callouts: true });
+      if ($("livePlayScrub")) $("livePlayScrub").value = i;
+    };
+    const seek = i => { LV.replay.i = i; draw(); };
+    const tl = LV.replay.pack.timeline || { events: [], n: LV.replay.pack.n };
+    const trk = $("livePhaseTrk");
+    if (trk) {
+      const n = Math.max(1, (LV.replay.pack.n || 1) - 1);
+      const x = f => (f / n * 100);
+      const blocks = (tl.phases || []).map(p => `<i class="ph ${esc(p.kind)}" style="left:${x(p.start)}%;width:${Math.max(0.6, x(p.end) - x(p.start))}%"></i>`).join("");
+      const marks = (tl.events || []).map((e, k) => `<button type="button" class="mk ${e.red ? "red" : ""}" data-k="${k}" style="left:${x(e.frame)}%" aria-label="${esc(e.why || e.label)}"></button>`).join("");
+      trk.innerHTML = `${blocks}${marks}<b class="hd" id="livePhaseHead"></b>`;
+      trk.querySelectorAll(".mk").forEach(btn => btn.onclick = ev => {
+        ev.stopPropagation();
+        const e = tl.events[Number(btn.dataset.k)];
+        if (!e) return;
+        seek(e.frame);
+        if ($("livePhaseWhy")) $("livePhaseWhy").textContent = e.red ? (`第 ${e.frame + 1} 帧：${e.why || e.label}`) : (`第 ${e.frame + 1} 帧：${e.label}`);
+      });
+      const phaseSeek = e => {
+        const b = trk.getBoundingClientRect();
+        const t = Math.max(0, Math.min(1, (e.clientX - b.left) / Math.max(1, b.width)));
+        seek(Math.round(t * n));
+      };
+      trk.onpointerdown = phaseSeek;
+    }
+    if ($("liveCamPills")) $("liveCamPills").querySelectorAll("button").forEach(b => b.onclick = () => {
+      $("liveCamPills").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b));
+      LV.replay.cam = REPLAY3D.camFromPreset(b.dataset.cam, LV.replay.cam);
+      draw();
+    });
+    REPLAY3D.bindOrbit(cv, () => LV.replay.cam, c => { LV.replay.cam = c; draw(); }, draw);
+    if ($("livePlayScrub")) $("livePlayScrub").oninput = e => seek(Number(e.target.value));
+    draw();
+  }
+  async function saveLiveLift(r) {
+    const aid = $("liveAthlete") && $("liveAthlete").value;
+    const date = todayStr();
+    if (window.LIFT && LIFT.rememberSet) {
+      LIFT.rememberSet(aid || "anon", {
+        date, exId: LV.drill, reps: r.reps, stability: r.stability, symmetry: r.symmetry, rom: r.rom,
+        view: r.detectedView, viewBadge: r.viewBadge, faults: r.faults, effectiveReps: r.effectiveReps,
+        symmetryNotes: r.symmetryNotes, stabilityNotes: r.stabilityNotes, frameworkText: r.frameworkText, nextCues: r.nextCues,
+      });
+    }
+    try {
+      const athletes = await dbAll("athletes"), a = athletes.find(x => x.id === aid);
+      const rec = { id: Date.now(), date, action: "live", drill: LV.drill, athleteId: aid || null, athleteName: a ? a.name : "",
+        summary: { n: r.reps, reps: r.reps, stability: r.stability, symmetry: r.symmetry, rom: r.rom, view: r.detectedView, effectiveReps: r.effectiveReps,
+          viewBadge: r.viewBadge, frameworkText: r.frameworkText, symmetryNotes: r.symmetryNotes, stabilityNotes: r.stabilityNotes, nextCues: r.nextCues,
+          complementary: r.complementary, detectedView: r.detectedView },
+        reps: r.repLog || [], faults: r.faults || [], hits: [], lift: true };
+      await dbPut("analyses", rec);
+      if (aid) localStorage.setItem("cm_lastAthlete", aid);
+    } catch (e) { /* 本机库不可用时仍保留 lift 本地记录 */ }
+    const sv = $("liveLiftSave"); if (sv) { sv.disabled = true; sv.textContent = "已保存"; }
+    toast("已保存到本次训练记录");
+  }
+  async function runLiveLiftAi(r) {
+    const out = $("liveAiOut"); if (!out) return;
+    if (!window.MOVES) { out.innerHTML = `<p class="lead">动作库未加载，无法组装证据包。</p>`; return; }
+    const profile = athleteProfileOf();
+    const evidence = window.LIFT && LIFT.evidenceFromLive ? LIFT.evidenceFromLive(r, profile) : "";
+    if (!MOVES.hasAiKey() && !(MOVES.loadAiSettings().baseUrl || "").includes("workers.dev")) {
+      out.innerHTML = `<p class="lead">未配置 DeepSeek Key。本机诊断已经给出对称、稳定、框架和下一组改法。可到动作分析页的“DeepSeek 设置”填入 Key，Key 只存在本机。</p>`;
+      return;
+    }
+    const s = MOVES.loadAiSettings();
+    out.textContent = "正在请 DeepSeek 做解剖推理…";
+    try {
+      const url = s.baseUrl.replace(/\/$/, "") + "/chat/completions";
+      const headers = { "Content-Type": "application/json" };
+      if (s.apiKey) headers.Authorization = "Bearer " + s.apiKey;
+      const res = await fetch(url, { method: "POST", headers, body: JSON.stringify(MOVES.buildChatBody(evidence, s)) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error((data.error && (data.error.message || data.error)) || ("接口返回 " + res.status));
+      const parsed = MOVES.parseDeepSeek(data);
+      MOVES.cacheAi("live-" + (LV.drill || "lift") + "-" + todayStr(), { text: parsed.text, moveId: LV.drill });
+      out.innerHTML = formatAi(parsed.text);
+    } catch (e) {
+      out.innerHTML = `<p class="lead">这次没有连上 DeepSeek：${esc(e && e.message ? e.message : "网络或跨域限制")}。本机诊断仍然有效，也可把 Base URL 改成自己的代理。</p>`;
     }
   }
   // 汇总：指标、每一次的记录、主要问题 + 提示语 + 背后的原理；可以保存到训练记录
@@ -2595,7 +2762,18 @@
   async function openLiveSaved(rec) {
     await openLive(rec.drill);
     const D = LIVE.DRILLS.find(d => d.id === rec.drill);
-    if (!D) { await openLive(rec.drill); $("liveSummary").innerHTML = `<div class="msg"><b>${esc(liveMoveName(rec.drill))}</b><br>完成 ${(rec.summary && rec.summary.n) || (rec.reps && rec.reps.length) || 0} 次</div>`; return; }
+    if (!D) {
+      await openLive(rec.drill);
+      if (rec.lift || (rec.summary && rec.summary.stability != null)) {
+        LV.clip = [];
+        renderLiveLiftSummary(Object.assign({ name: liveMoveName(rec.drill), faults: rec.faults || [], repLog: rec.reps || [] }, rec.summary || {}), false);
+        $("liveSummary").insertAdjacentHTML("beforeend", `<button class="btn" id="liveDel" style="width:100%;margin-top:10px">删除这条记录</button>`);
+        $("liveDel").onclick = async () => { if (!confirm("删除这条记录？删除后无法恢复。")) return; await dbDel("analyses", rec.id); toast("已删除"); show("home"); };
+        return;
+      }
+      $("liveSummary").innerHTML = `<div class="msg"><b>${esc(liveMoveName(rec.drill))}</b><br>完成 ${(rec.summary && rec.summary.n) || (rec.reps && rec.reps.length) || 0} 次</div>`;
+      return;
+    }
     const S = Object.assign({ drill: rec.drill, name: D.name, reps: rec.reps || [], faults: rec.faults || [] }, rec.summary);
     renderLiveSummary(S, false);
     $("liveSummary").insertAdjacentHTML("beforeend", `<button class="btn" id="liveDel" style="width:100%;margin-top:10px">删除这条记录</button>`);
@@ -3980,6 +4158,21 @@
     diet() { FIT.pane = "diet"; openFit(); },
     getView() { return viewStack[viewStack.length - 1] || "home"; },
     getFitPane() { return FIT.pane; },
+    async previewLiveLiftDemo() {
+      if (!window.LIFT) return null;
+      await openLive("lateral");
+      const demo = LIFT.demoFrontLateralSet({ reps: 13 });
+      LV.drill = "lateral"; LV.liftMode = true; LV.clip = []; LV.lastClipT = -1;
+      const sess = LIFT.Session("lateral", { view: "front" });
+      demo.frames.forEach((lm, i) => {
+        const st = sess.push(lm, demo.times[i]);
+        pushLiveClip(lm, null, demo.times[i], st);
+      });
+      const result = sess.result();
+      renderLiveLiftSummary(result, true);
+      return { result, clip: LV.clip.length, replay: LV.replay && LV.replay.pack };
+    },
   };
+  window.__cmLiveLift = { preview: () => window.CMApp.previewLiveLiftDemo() };
   if (window.CMUI && CMUI.onView) CMUI.onView("home");
 })();
