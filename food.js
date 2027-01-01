@@ -5,6 +5,7 @@
 (function (root) {
   "use strict";
   const C = typeof module !== "undefined" && module.exports ? require("./coach.js") : root.COACH;
+  const M = typeof module !== "undefined" && module.exports ? (() => { try { return require("./method.js"); } catch (e) { return null; } })() : root.METHOD;
   const isF = Number.isFinite;
   const r1 = v => Math.round(v * 10) / 10, r0 = v => Math.round(v);
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -126,7 +127,7 @@
   function defaultPicks(carb) {
     if (carb === "low") {
       return {
-        breakfast: { protein: "egg", carb: "oats_dry", fat: "nuts", veg: "greens", drink: "milk_low" },
+        breakfast: { protein: "egg_white", carb: "oats_dry", fat: "nuts", veg: "greens", drink: "milk_low" },
         lunch: { protein: "basa_raw", carb: "potato_cooked", fat: "oil", veg: "broccoli" },
         post: { protein: "whey", carb: "banana", fat: "peanut_butter", veg: null },
         dinner: { protein: "shrimp_raw", carb: "potato_cooked", fat: "avocado", veg: "greens" },
@@ -134,14 +135,14 @@
     }
     if (carb === "high") {
       return {
-        breakfast: { protein: "egg", carb: "oats_dry", fat: "nuts", veg: null, drink: "milk_low" },
+        breakfast: { protein: "egg_white", carb: "oats_dry", fat: "nuts", veg: null, drink: "milk_low" },
         lunch: { protein: "chicken_raw", carb: "rice_cooked", fat: "oil", veg: "broccoli" },
         post: { protein: "whey", carb: "banana", fat: null, veg: null },
         dinner: { protein: "beef_raw", carb: "sweet_potato", fat: "oil", veg: "greens" },
       };
     }
     return {
-        breakfast: { protein: "egg", carb: "oats_dry", fat: "nuts", veg: null, drink: "milk_low" },
+        breakfast: { protein: "egg_white", carb: "oats_dry", fat: "nuts", veg: null, drink: "milk_low" },
       lunch: { protein: "chicken_cooked", carb: "rice_cooked", fat: "oil", veg: "broccoli" },
       post: { protein: "whey", carb: "banana", fat: null, veg: null },
       dinner: { protein: "basa_raw", carb: "potato_cooked", fat: "oil", veg: "greens" },
@@ -314,7 +315,7 @@
   function sanitizeStore(raw) {
     const s = Object.assign(emptyStore(), raw && typeof raw === "object" ? raw : {});
     s.mode = s.mode === "canteen" ? "canteen" : "scale";
-    s.extraKcal = clamp(r0(Number(s.extraKcal) || 0), -400, 400);
+    s.extraKcal = clamp(r0(Number(s.extraKcal) || 0), -600, 600);
     s.appliedDate = /^\d{4}-\d{2}-\d{2}$/.test(s.appliedDate || "") ? s.appliedDate : null;
     const weights = {};
     Object.keys(s.weights || {}).forEach(d => {
@@ -394,53 +395,34 @@
     };
   }
 
-  function calibrate(store, goal, today) {
+  function calibrate(store, goal, today, opts) {
+    const o = opts || {};
     const trend = weightTrend(store, today);
     const g = goal === "fatloss" || goal === "recomp" ? goal : "hypertrophy";
     if (!trend.ready) {
       return {
-        ready: false, deltaKcal: 0, trend,
-        text: "先连续记录两周晨重（每周至少 3 次），再根据周均体重校准热量。",
+        ready: false, deltaKcal: 0, trend, branch: "observe",
+        text: "先按初始计划观察两周，连续记录晨重（每周至少 3 次），再按周微调。先开枪，再瞄准。",
       };
     }
     const pct = trend.rate * 100;
-    let deltaKcal = 0, text = "";
-    if (g === "hypertrophy") {
-      if (pct < 0.2) {
-        deltaKcal = 150;
-        text = pct <= 0.05
-          ? "近 2 周周均体重持平，建议日均 +150 kcal（优先加在训练日碳水）。"
-          : `近 2 周周均体重只涨了 ${trend.ratePct}%，慢于增肌期望的每周 0.2%–0.5%，建议日均 +150 kcal（优先加在训练日碳水）。`;
-      } else if (pct > 0.5) {
-        deltaKcal = -150;
-        text = `近 2 周周均体重涨了 ${trend.ratePct}%，快于增肌期望的每周 0.2%–0.5%，建议日均 −150 kcal。`;
-      } else {
-        text = `近 2 周周均体重变化 ${trend.ratePct}%，落在增肌期望的每周 0.2%–0.5%，先保持当前热量。`;
-      }
-    } else if (g === "fatloss") {
-      if (pct > -0.4) {
-        deltaKcal = -150;
-        text = pct >= -0.05
-          ? "近 2 周周均体重几乎没降，建议日均 −150 kcal。"
-          : `近 2 周每周下降 ${Math.abs(trend.ratePct)}%，慢于减脂期望的每周 0.4%–0.8%，建议日均 −150 kcal。`;
-      } else if (pct < -0.8) {
-        deltaKcal = 150;
-        text = `近 2 周每周下降 ${Math.abs(trend.ratePct)}%，快于减脂期望的每周 0.4%–0.8%，建议日均 +150 kcal，避免掉太快。`;
-      } else {
-        text = `近 2 周每周下降 ${Math.abs(trend.ratePct)}%，落在减脂期望的每周 0.4%–0.8%，先保持当前热量。`;
-      }
-    } else {
-      if (Math.abs(pct) < 0.25) text = `近 2 周周均体重变化 ${trend.ratePct}%，维持塑形先保持当前热量。`;
-      else if (pct > 0) { deltaKcal = -150; text = `近 2 周体重上升 ${trend.ratePct}%，维持塑形建议日均 −150 kcal。`; }
-      else { deltaKcal = 150; text = `近 2 周体重下降 ${Math.abs(trend.ratePct)}%，维持塑形建议日均 +150 kcal。`; }
+    const stall = g === "fatloss" ? pct > -0.15 : g === "hypertrophy" ? pct < 0.15 : Math.abs(pct) >= 0.25;
+    const gainingFat = g === "hypertrophy" && pct > 0.5;
+    const weekly = M && M.weeklyAdjust ? M.weeklyAdjust({
+      sex: o.sex, goal: g, observeDays: 14, stall, gainingFat,
+      strengthDrop: !!o.strengthDrop, plateau: !!o.plateau,
+      lowEnergy: !!o.lowEnergy, neatDrop: !!o.neatDrop,
+    }) : null;
+    if (weekly) {
+      return { ready: weekly.ready !== false, deltaKcal: weekly.deltaKcal || 0, trend, text: weekly.text, goal: g, branch: weekly.branch, trainCutDays: weekly.trainCutDays || 0 };
     }
-    return { ready: true, deltaKcal, trend, text, goal: g };
+    return { ready: true, deltaKcal: 0, trend, text: "已满两周，请结合状态做周校准。", goal: g };
   }
 
   function applyCalibration(store, suggestion, date) {
     const s = sanitizeStore(store);
     const d = suggestion && suggestion.deltaKcal ? suggestion.deltaKcal : 0;
-    s.extraKcal = clamp(s.extraKcal + d, -400, 400);
+    s.extraKcal = clamp(s.extraKcal + d, -600, 600);
     s.appliedDate = /^\d{4}-\d{2}-\d{2}$/.test(date || "") ? date : todayOf();
     return s;
   }

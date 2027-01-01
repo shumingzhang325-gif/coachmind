@@ -9,6 +9,7 @@
 (function (root) {
   "use strict";
   const C = typeof module !== "undefined" && module.exports ? require("./coach.js") : root.COACH;
+  const M = typeof module !== "undefined" && module.exports ? (() => { try { return require("./method.js"); } catch (e) { return null; } })() : root.METHOD;
   const isF = Number.isFinite;
   const r1 = v => Math.round(v * 10) / 10, r0 = v => Math.round(v);
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -97,6 +98,10 @@
       calorieAdjust: 0, proteinPerKg: null, activity: null,
       planStart: null, swaps: {},
       logs: [], lastLoads: {}, videoSets: [], experiments: [], restPref: {},
+      calorieMode: "fireAim", pains: [], acromionType2: false, anteriorShoulder: false,
+      showCycle: false, cycleStart: null, cycleDay: null,
+      tierCheck: { framework: false, recover: false, progress: false },
+      readiness: { train: null, sleep: null, appetite: null, mood: null, neat: null },
     };
   }
 
@@ -138,6 +143,18 @@
       text: String(x && x.text || "").slice(0, 400),
     })).filter(x => x.text) : [];
     p.restPref = p.restPref && typeof p.restPref === "object" ? p.restPref : {};
+    p.calorieMode = p.calorieMode === "formula" ? "formula" : "fireAim";
+    p.pains = [...new Set((p.pains || []).filter(k => M && M.PAINS ? M.PAINS[k] : /^(lumbar|knee|asym|neck|shoulder|anterior)$/.test(k)))];
+    p.acromionType2 = !!p.acromionType2;
+    p.anteriorShoulder = !!p.anteriorShoulder;
+    p.showCycle = !!p.showCycle;
+    p.cycleStart = /^\d{4}-\d{2}-\d{2}$/.test(p.cycleStart || "") ? p.cycleStart : null;
+    p.cycleDay = num(p.cycleDay, 1, 28);
+    const tc = p.tierCheck && typeof p.tierCheck === "object" ? p.tierCheck : {};
+    p.tierCheck = { framework: !!tc.framework, recover: !!tc.recover, progress: !!tc.progress };
+    const rd = p.readiness && typeof p.readiness === "object" ? p.readiness : {};
+    p.readiness = {};
+    ["train", "sleep", "appetite", "mood", "neat"].forEach(k => { p.readiness[k] = num(rd[k], 1, 5); });
     return p;
   }
 
@@ -254,7 +271,7 @@
         ? `停训适应：第 ${weekIndex + 1}/${weeks} 周神经与肌腱恢复期。有效组数下调，RIR 保持 3–4，不盲目力竭。动作标准后再按渐进超负荷小幅加重量或次数。`
         : need ? "停训适应期已过：可以按目标组次数训练，仍以动作质量优先，每周小幅渐进。"
         : "当前按持续训练安排。仍建议每组留 1–2 次余力，动作变形就停。",
-      overload: "渐进超负荷：同一动作连续两次课都能在目标次数上限完成、且 RIR 仍达标时，下次加重约 2.5–5%（上肢）或 5%（下肢）。做不到就先加 1 次，不加重量。",
+      overload: "渐进超负荷：框架不散、次数走到上限时，下次一边加 1.25 kg（合计 2.5 kg）。每周最多动一个变量。做不到就先加 1 次或维持，不加重量。",
     };
   }
 
@@ -586,14 +603,17 @@
     kneeHyper: { tight: "小腿后侧可能偏紧", weak: "腘绳肌与股四头肌的末端控制可能不足", drills: ["靠墙微屈膝站立 3×20 秒", "臀桥末端不锁膝"] },
   };
 
-  function correctionsOf(labels) {
+  function correctionsOf(labels, profile) {
     const keys = Object.keys(labels || {}).filter(k => labels[k] && labels[k] !== "ok" && CORRECT[k]);
     const drills = [], anatomy = [];
     keys.forEach(k => {
       anatomy.push(`${LABELS[k]}：${CORRECT[k].tight}；${CORRECT[k].weak}`);
       CORRECT[k].drills.forEach(d => { if (!drills.includes(d)) drills.push(d); });
     });
-    return { keys, anatomy, drills };
+    const causal = M ? M.causalMap(profile || {}, labels) : { items: [], notes: [], drills: [] };
+    causal.notes.forEach(n => { if (!anatomy.includes(n)) anatomy.push(n); });
+    const sequenced = M ? M.sequenceDrills(drills.concat(causal.drills || []), labels, profile || {}) : drills;
+    return { keys, anatomy, drills: sequenced, causal };
   }
 
   function applyManualLabels(auto, manual) {
@@ -649,6 +669,7 @@
   const WEEKDAY = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
 
   function schemeOf(p, adapt, compound) {
+    if (M && M.schemeFor) return M.schemeFor(p, adapt, compound);
     const rir = adapt.rir;
     let sets = compound ? 3 : 2;
     if (p.goal === "hypertrophy") sets = compound ? 4 : 3;
@@ -671,25 +692,29 @@
       if (advice && advice.prefer && !userSwap) want = advice.prefer;
       const restAdv = restrictionAdvice(limits, userSwap ? want : id);
       if (restAdv && restAdv.prefer && !userSwap) want = restAdv.prefer;
+      const acr = M ? M.acromionAdapt(p, byEx(want) || { id: want }) : null;
+      if (acr && acr.prefer && !userSwap) want = acr.prefer;
       const picked = pickExercise(want, p);
       if (!picked) return;
-      const compound = ["squat", "hinge", "hpress", "vpress", "vpull", "lunge"].includes(picked.ex.pattern);
+      const compound = ["squat", "hinge", "hpress", "vpress", "hpull", "vpull", "lunge"].includes(picked.ex.pattern);
       const sch = schemeOf(p, adapt, compound);
       const restExec = restSeconds(picked.ex);
       main.push({
         id: picked.ex.id, from: id, name: picked.ex.name, muscles: picked.ex.muscles,
-        cue: [advice && advice.cue, restAdv && restAdv.cue, picked.ex.cue].filter(Boolean).join(" "),
-        swapped: picked.swapped || want !== id, reason: [picked.reason, advice && advice.reason, restAdv && restAdv.reason, want !== id && !userSwap ? (restAdv ? "已按动作扫描的结构受限换成更合适的变式" : "已按骨节比例建议换成更合适的变式") : (want !== id ? "已按你的替换选择" : "")].filter(Boolean).join(" "),
-        sets: sch.sets, reps: sch.reps, rir: sch.rir, rest: restExec, scheme: `${sch.sets} × ${sch.reps}　RIR ${sch.rir}　组间 ${restExec} 秒`,
-        compound, anthro: advice, limits: restAdv,
+        cue: [advice && advice.cue, restAdv && restAdv.cue, acr && acr.cue, picked.ex.cue].filter(Boolean).join(" "),
+        swapped: picked.swapped || want !== id, reason: [picked.reason, advice && advice.reason, restAdv && restAdv.reason, acr && acr.reason, want !== id && !userSwap ? (acr && acr.prefer ? "已按肩峰结构换成更友好的推类变式" : restAdv ? "已按动作扫描的结构受限换成更合适的变式" : "已按骨节比例建议换成更合适的变式") : (want !== id ? "已按你的替换选择" : "")].filter(Boolean).join(" "),
+        sets: sch.sets, reps: sch.reps, rir: sch.rir, rest: restExec, scheme: sch.kind ? `${sch.sets} × ${sch.reps}　${sch.kind}　RIR ${sch.rir}　组间 ${restExec} 秒` : `${sch.sets} × ${sch.reps}　RIR ${sch.rir}　组间 ${restExec} 秒`,
+        compound, anthro: advice, limits: restAdv, freeWeight: M ? M.isFreeWeight(picked.ex) : compound,
         alts: alternatives(picked.ex.id, p).map(a => ({ id: a.id, name: a.name })),
       });
     });
+    const ordered = M ? M.orderMain(main, byEx) : main;
     const extraWarm = limitWarmup(limits);
-    const warm = ["5 分钟轻松骑车或快走，身体微微出汗", "动态活动：绕肩、髋绕环、徒手深蹲 8 次"].concat(extraWarm, corr.drills.slice(0, 6));
+    const sequenced = (corr.drills || []).slice(0, 8);
+    const warm = ["先做呼吸与腔体对位，再加载。框架没有建立前不加重量。"].concat(sequenced, extraWarm, ["动态活动：绕肩、髋绕环、徒手深蹲 8 次"]);
     return {
       dow: slot.dow, day: WEEKDAY[slot.dow], parts: slot.parts, carb: slot.carb, size: slot.size,
-      warm, main, notes: [],
+      warm, main: ordered, notes: [],
     };
   }
 
@@ -698,7 +723,7 @@
     const err = profileErrors(p);
     const adapt = adaptOf(p, today);
     const labels = applyManualLabels((p.posture && p.posture.labels) || {}, (p.posture && p.posture.manual) || {});
-    const corr = correctionsOf(labels);
+    const corr = correctionsOf(labels, p);
     const anthro = p.anthro || (p.posture && p.posture.anthro) || null;
     const limits = limitsOf(p);
     const start = p.planStart || todayOf(today);
@@ -718,7 +743,14 @@
     }
     const notes = [adapt.note, adapt.overload];
     p.injuries.forEach(k => notes.push(INJURIES[k].note));
-    if (corr.drills.length) notes.push("体态筛查的纠正练习已写入每天热身激活块，需教练结合现场观察确认。");
+    if (corr.drills.length) notes.push("纠正顺序：先呼吸扩张与肩胛下角贴合，再恢复弱侧发力，然后才加载。贴合不是夹紧肩胛。");
+    if (corr.causal && corr.causal.notes.length) notes.push("疼痛部位不是问题部位。" + corr.causal.notes[0]);
+    const tier = M ? M.liftTier(p) : null;
+    if (tier) notes.push(`当前按「${tier.name}」安排：${tier.reason}`);
+    const ready = M ? M.readinessOf(p) : null;
+    if (ready && ready.known) notes.push(ready.text);
+    if (p.acromionType2 || p.anteriorShoulder) notes.push("已开启肩峰适配：推类动作收肘、调握距，必要时改哑铃或器械，不套别人的开肘角度。");
+    notes.push("每次训练先放 1–2 个自由重量复合动作建立刚性，后面再用器械或绳索做精准孤立。");
     if (anthro && anthro.profile && anthro.profile.summary) notes.push("身材力学画像：" + anthro.profile.summary + " 2D 比例只作训练参考。");
     const limitNames = Object.keys(LIMITS).filter(k => limits[k] && limits[k] !== "ok").map(k => LIMITS[k]);
     if (limitNames.length) notes.push("动作扫描提示：" + limitNames.join("、") + "。课表已按可用器械改动作，并写入对应热身。2D 视频筛查有误差，需教练现场确认。");
@@ -779,9 +811,11 @@
     if (!bmr) return { ok: false, errors: err.length ? err : ["建档数据不足，无法计算热量"], days: [] };
     const act = activityOf(p);
     const tdee = Math.round(bmr * act);
-    const extraKcal = clamp(Math.round(Number(opts && opts.extraKcal) || 0), -400, 400);
-    const target = targetKcal(p, tdee) + extraKcal;
-    const proteinG = Math.round(p.weight_kg * proteinPerKg(p));
+    const extraKcal = clamp(Math.round(Number(opts && opts.extraKcal) || 0), -600, 600);
+    const fire = p.calorieMode !== "formula" && M && M.fireAimBase;
+    const base = fire ? M.fireAimBase(p) : null;
+    const target = (fire ? base.kcal : targetKcal(p, tdee)) + extraKcal + (p.calorieAdjust || 0);
+    const proteinG = fire ? M.fireAimMacros(target, p.sex).protein : Math.round(p.weight_kg * proteinPerKg(p));
     const types = W.days.map(d => d.carb || (d.rest ? "low" : "mid"));
     const nH = types.filter(t => t === "high").length, nL = types.filter(t => t === "low").length, nM = 7 - nH - nL;
     // 让周均热量等于目标：高碳日上调、低碳日下调
@@ -793,7 +827,15 @@
     const days = W.days.map((d, i) => {
       const carb = types[i];
       const kcal0 = carb === "high" ? highK : carb === "low" ? lowK : midK;
-      const mac = macrosFor(kcal0, proteinG, carb);
+      const mac = fire ? (() => {
+        const m = M.fireAimMacros(kcal0, p.sex);
+        const fat = m.fat;
+        let carbG = m.carb;
+        if (carb === "high") carbG = Math.round(carbG * 1.12);
+        if (carb === "low") carbG = Math.round(carbG * 0.82);
+        const used = m.protein * 4 + carbG * 4 + fat * 9;
+        return { kcal: Math.round(used), protein: m.protein, carb: carbG, fat };
+      })() : macrosFor(kcal0, proteinG, carb);
       const train = !d.rest;
       const peri = !train ? "休息日把蛋白质均匀分到三餐，碳水放在白天，晚上不必刻意加餐。"
         : carb === "high" ? "练前 1–2 小时安排一餐含碳水；练后 1 小时内补充碳水和蛋白质，帮助糖原恢复。"
@@ -809,17 +851,26 @@
     const carbM = days.filter(d => d.carb === "mid").map(d => d.carbG);
     const carbL = days.filter(d => d.carb === "low").map(d => d.carbG);
     const mean = a => a.length ? a.reduce((s, v) => s + v, 0) / a.length : null;
+    const observe = M ? M.observeDays(p.planStart, today) : 0;
+    const notes = fire ? [
+      `先开枪，再瞄准：${p.sex === "女" ? "女" : "男"}初始 ${base.kcal} kcal，前两周碳蛋脂热量比约 5:3:2。`,
+      M.whyNotMultiplier(),
+      `脂肪按全天热量约 15%–25%，也可按每天 50–70 g 的懒人法核对。当前目标 ${target} kcal，蛋白质 ${proteinG} g。`,
+      observe < 14 ? `观察期第 ${observe + 1} 天：先记下晨重和状态，满两周再按周调整碳水。` : "已满两周观察期，可按晨重和状态做周校准。",
+      "碳循环仍按当天训练部位微调碳水。数字是起点，需结合体重趋势和教练意见调整。本模块不作医疗营养处方。",
+    ] : [
+      `基础代谢按 Mifflin-St Jeor 估算 ${Math.round(bmr)} kcal，活动系数 ${act}（经验值），维持热量约 ${tdee} kcal。`,
+      `蛋白质底线 ${proteinG} g/天（${proteinPerKg(p)} g/kg，范围 1.6–2.2；Jäger 2017）。`,
+      p.goal === "hypertrophy" ? "增肌按适度盈余约 +200–350 kcal，可在下方微调。" : p.goal === "fatloss" ? "减脂按适度缺口约 −300–500 kcal，可在下方微调。" : "维持塑形按接近维持热量安排。",
+      "碳循环按当天训练部位划分：大肌群高碳、常规训练中碳、手臂或休息低碳。数字是起点，需结合体重趋势和教练意见调整。本模块不作医疗营养处方。",
+    ];
     return {
       ok: !err.length, errors: err, bmr: Math.round(bmr), tdee, activity: act, target, proteinG,
-      proteinPerKg: proteinPerKg(p), goal: p.goal, adjust: p.calorieAdjust || 0, extraKcal,
-      days, weekAvg: Math.round(avg),
+      proteinPerKg: p.weight_kg ? Math.round(proteinG / p.weight_kg * 10) / 10 : proteinPerKg(p),
+      goal: p.goal, adjust: p.calorieAdjust || 0, extraKcal, calorieMode: fire ? "fireAim" : "formula",
+      days, weekAvg: Math.round(avg), observeDays: observe,
       carbOrder: { high: mean(carbH), mid: mean(carbM), low: mean(carbL) },
-      notes: [
-        `基础代谢按 Mifflin-St Jeor 估算 ${Math.round(bmr)} kcal，活动系数 ${act}（经验值），维持热量约 ${tdee} kcal。`,
-        `蛋白质底线 ${proteinG} g/天（${proteinPerKg(p)} g/kg，范围 1.6–2.2；Jäger 2017）。`,
-        p.goal === "hypertrophy" ? "增肌按适度盈余约 +200–350 kcal，可在下方微调。" : p.goal === "fatloss" ? "减脂按适度缺口约 −300–500 kcal，可在下方微调。" : "维持塑形按接近维持热量安排。",
-        "碳循环按当天训练部位划分：大肌群高碳、常规训练中碳、手臂或休息低碳。数字是起点，需结合体重趋势和教练意见调整。本模块不作医疗营养处方。",
-      ],
+      notes,
     };
   }
 
@@ -831,6 +882,11 @@
     const trunk = summary && summary.trunk_lean_max_deg;
     const ranges = dynamicAngles(anthro, t);
     if (/squat/.test(t) && isF(knee) && knee > 110) notes.push("最低点膝角偏大，下蹲深度可能不够。先确认髋膝一起屈、腰不圆，再考虑加深。");
+    const shin = summary && (summary.shin_lean_deg ?? summary.shinLean);
+    if (/squat/.test(t) && isF(shin) && shin < 12 && isF(trunk) && trunk > 42) {
+      notes.push("小腿几乎垂直，躯干却折得很低：小心假屈髋和腰椎代偿。真正的屈髋是骨盆绕股骨头转，脊柱保持中立。");
+    }
+    if (M && M.REDLINE) notes.push(M.REDLINE + "。重量可以降，框架不能散。");
     if (/squat/.test(t) && isF(trunk) && trunk > ranges.trunkLeanMax) {
       notes.push(`躯干前倾 ${r1(trunk)}°，超过当前个体化上限 ${ranges.trunkLeanMax}°。检查踝背屈和核心是否能让胸部保持较直立。`);
     } else if (/squat/.test(t) && isF(trunk) && ranges.longFemur && trunk > TH.squatLeanDefault) {
@@ -1240,6 +1296,10 @@
     }
     if (prev && curr.kg === prev.kg && curr.reps > prev.reps) notes.push(`同重量次数从 ${prev.reps} 提到 ${curr.reps}`);
     if (prev && curr.kg > prev.kg) notes.push(`重量从 ${prev.kg} kg 加到 ${curr.kg} kg`);
+    if (M && M.microProgress) {
+      const micro = M.microProgress(prev, curr, { frameworkOk: curr.frameworkOk !== false, readiness: M.readinessOf({ readiness: curr.readiness }) });
+      if (micro && micro.text && !notes.includes(micro.text)) notes.push(micro.text);
+    }
     const vol = volumeOf(curr), prevVol = volumeOf(prev);
     if (vol > 0 && vol > prevVol) notes.push("本动作有效容量新高");
     if (!notes.length) notes.push(prev ? "已记下这一组。继续保持动作质量。" : "已记下第一组，下次可以对比进步。");
@@ -1309,6 +1369,7 @@
     const p = sanitizeProfile(profile);
     const trig = scanTriggers(p);
     const labels = applyManualLabels((p.posture && p.posture.labels) || {}, (p.posture && p.posture.manual) || {});
+    const causal = M ? M.causalMap(p, labels) : { notes: [] };
     const lines = [
       "【知练 · 结构化会诊证据包】",
       `日期 ${todayOf(today)}`,
@@ -1316,6 +1377,7 @@
       "",
       "一、体态底档",
       Object.keys(labels).length ? Object.keys(labels).map(k => `- ${LABELS[k] || k}：${labels[k]}`).join("\n") : "- 尚未形成体态标签",
+      causal.notes.length ? causal.notes.map(n => `- ${n}`).join("\n") : "- 尚未记录疼痛或体态因果筛查",
       "",
       "二、骨节比例",
       p.anthro && p.anthro.ratios
@@ -1605,7 +1667,7 @@
     defaultProfile, sanitizeProfile, profileErrors, adaptOf, activityOf, todayOf,
     pickExercise, alternatives, hasEquip, blocked, byEx,
     analyzeView, mergePosture, correctionsOf, applyManualLabels,
-    weekPlan, swapMove, bmrOf, dietPlan, videoFeedback, ymd, parseYmd,
+    weekPlan, swapMove, bmrOf, dietPlan, videoFeedback, ymd, parseYmd, schemeOf,
     anthroFromLm, mergeAnthro, mechProfile, variantAdvice, dynamicAngles, restSeconds,
     analyzeSet, parseVoice, lastLoadOf, progressFeedback, applyCheckin,
     scanTriggers, evidencePack, addExperiment, familyOf,

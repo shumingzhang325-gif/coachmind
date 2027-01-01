@@ -6,6 +6,7 @@
   "use strict";
   const C = typeof module !== "undefined" && module.exports ? require("./coach.js") : root.COACH;
   const F = typeof module !== "undefined" && module.exports ? (() => { try { return require("./fitness.js"); } catch (e) { return null; } })() : root.FITNESS;
+  const M = typeof module !== "undefined" && module.exports ? (() => { try { return require("./method.js"); } catch (e) { return null; } })() : root.METHOD;
   const isF = Number.isFinite;
   const r1 = v => Math.round(v * 10) / 10, r0 = v => Math.round(v);
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -395,10 +396,23 @@
       if (aw > 4) valgus = kw / aw;
     }
     const wrM = midWrist(pose);
+    const shL = pt(pose, K.ls), shR = pt(pose, K.rs), hpL = pt(pose, K.lh), hpR = pt(pose, K.rh);
+    const ear = pt(pose, s === "l" ? K.lear : K.rear) || pt(pose, K.nose);
+    const shMid = shL && shR ? [(shL[0] + shR[0]) / 2, (shL[1] + shR[1]) / 2] : (shP || null);
+    const hpMid = hpL && hpR ? [(hpL[0] + hpR[0]) / 2, (hpL[1] + hpR[1]) / 2] : (hpP || null);
+    const torsoLen = shMid && hpMid ? Math.hypot(shMid[0] - hpMid[0], shMid[1] - hpMid[1]) : NaN;
+    const shin = pt(pose, ank) && pt(pose, knee) ? Math.abs(Math.atan2(pt(pose, knee)[0] - pt(pose, ank)[0], pt(pose, ank)[1] - pt(pose, knee)[1]) * DEG) : NaN;
+    const shrug = ear && shMid ? (ear[1] - shMid[1]) : NaN;
+    const elP = pt(pose, el);
+    const elbowOut = elP && shMid && isF(torsoLen) && torsoLen > 8 ? Math.abs(elP[0] - shMid[0]) / torsoLen : NaN;
+    const forwardDrift = wrM && shMid && isF(torsoLen) && torsoLen > 8 ? Math.abs(wrM[0] - shMid[0]) / torsoLen : NaN;
+    const barHigh = wrM && shMid && hpMid && Math.abs(hpMid[1] - shMid[1]) > 8 ? (hpMid[1] - wrM[1]) / (hpMid[1] - shMid[1]) : NaN;
     return {
       side: s, space: kneeA.space === "3d" || hipA.space === "3d" ? "3d" : "2d",
       knee: kneeA.deg, hip: hipA.deg, elbow: elbA.deg, ankle: ankA.deg, trunk,
       kneeL, kneeR, valgus, wrist: wrM, elbowBend: isF(elbA.deg) ? 180 - elbA.deg : NaN,
+      shin, shrug, elbowOut, forwardDrift, barHigh, torso: torsoLen,
+      hipY: hpMid ? hpMid[1] : NaN, shY: shMid ? shMid[1] : NaN,
     };
   }
 
@@ -533,7 +547,11 @@
       if (early >= 0) safety.push({ key: "earlyArm", text: "杠铃尚未充分伸髋时肘角已经明显变小，高翻/抓举有提前弯臂的迹象。" });
     }
     if (isF(minValgus) === false && series.occluded) safety.push({ key: "occ", text: "部分关节点被遮挡，已自动过滤，安全判断改用仍可见的关节。" });
-    layers.push({ id: 1, name: "安全与刚性底线", hits: safety, ok: safety.filter(h => h.key !== "occ").length === 0 });
+    const frame = M && M.frameworkCheck ? M.frameworkCheck(move, series, profile) : { ok: true, hits: [], broken: false, text: "" };
+    (frame.hits || []).forEach(h => safety.push({ key: h.key, text: h.text }));
+    if (frame.broken) safety.push({ key: "redline", text: frame.redline || M.REDLINE });
+    else if (frame.text) safety.push({ key: "frameOk", text: frame.text });
+    layers.push({ id: 1, name: "安全与刚性底线", hits: safety, ok: safety.filter(h => h.key !== "occ" && h.key !== "frameOk").length === 0, framework: frame });
 
     const goal = [];
     const pat = move && move.pattern;
@@ -629,9 +647,11 @@
       triple_hip_s: tri && tri.hip_s, triple_knee_s: tri && tri.knee_s, triple_ankle_s: tri && tri.ankle_s,
       symmetry: symmetryOf(series.rows), speed_drop_pct: speedDrop(series.rows, fps),
     });
+    const framework = (evaled.layers[0] && evaled.layers[0].framework) || (M && M.frameworkCheck ? M.frameworkCheck(move, series, o.profile) : null);
+    if (framework && framework.broken) notes.push(framework.text);
     return {
       ok: sm.frames.some(Boolean), move, series, bar, triple: tri, layers: evaled.layers,
-      metrics, notes, frames: sm.frames, occluded: series.occluded, space: metrics.space,
+      metrics, notes, frames: sm.frames, occluded: series.occluded, space: metrics.space, framework,
       camera: { view: move.view, primary: move.view, secondary: move.view2, guide: move.guide, relay: move.relay },
     };
   }
@@ -666,6 +686,8 @@
       lines.push(`${L.id}) ${L.name}`);
       (L.hits || []).forEach(h => lines.push(`- ${h.text}`));
     });
+    if (p.framework && p.framework.broken) lines.push(`- ${p.framework.text}`);
+    else lines.push("- 框架检查：腔体对位、肩胛贴合、下肢力线、脊柱中立。框架散了就停组或降重。");
     lines.push("", "四、受试者结构与伤病");
     if (bl.ratios) lines.push(`- 骨节比例 股骨/躯干 ${bl.ratios.femurTorso ?? "–"}　股骨/胫骨 ${bl.ratios.femurTibia ?? "–"}　臂/躯干 ${bl.ratios.armTorso ?? "–"}`);
     else lines.push("- 尚未测算骨节比例");
@@ -681,6 +703,10 @@
   const SYSTEM_PROMPT = [
     "你是一名严谨的运动解剖与力量训练私教，工作框架参考 NSCA 动作分析、运动生物力学和代偿链排查。",
     "只根据用户提供的结构化证据包推理，不要编造未出现的测量值，不要给出医疗诊断。",
+    "硬纪律：框架不能动。框架指腔体对位、肩胛贴合（下角贴住肋骨，不是把肩胛夹紧）、下肢力线、呼吸刚性、骨盆与脊柱中立。重量可以降、组数可以减，框架不能散。",
+    "一旦框架散了，必须明确写出「停损红线：框架散了就停组或降重」，并点名正在代偿的部位。",
+    "重点排查：深蹲为了小腿垂直而过度屈髋、骨盆后倾或腰椎代偿；划船腰借力、肘外飞、轨迹过高练成上背；侧平举耸肩、甩惯性、沉肩锁死、轨迹离开肩胛平面。",
+    "标准按受试者体态和骨节结构适配，不要用一条僵硬的教科书角度去套所有人。疼痛部位往往不是问题部位。",
     "必须按下面四段输出，每段用对应标题：",
     "① 核心现象确认",
     "② 跨维度根因假设（串联体态/骨节/体感）",
@@ -778,7 +804,7 @@
   const API = {
     PATTERNS, OLYMPIC, SPORT, K, MIN_VIS, STORE_CUSTOM, STORE_AI, SYSTEM_PROMPT, LIFT_ALIAS, FIT_TO_MODE,
     catalog, builtin, byId, search, addCustom, updateCustom, removeCustom, loadCustom,
-    engineOf, needsPlate, needsSprintCalib, cameraGuide, viewOf,
+    engineOf, needsPlate, needsSprintCalib, cameraGuide, viewOf, frameworkCheck: (move, series, profile) => (M && M.frameworkCheck ? M.frameworkCheck(move, series, profile) : null),
     OneEuro, Smoother, filterVisibility, smoothSequence,
     jointAngle, ang2, ang3, frameMetrics, seriesOf, barPath, tripleExtension,
     baselineOf, adjustThresholds, evaluateLayers, analyzeMove,

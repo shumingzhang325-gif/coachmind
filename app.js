@@ -2160,8 +2160,10 @@
   }
   // 项目照片：仓库里的 img/sport-<项目>.jpg，黑白处理；没有就用线条图标
   const photoCache = {};
+  const SPORT_PHOTOS = new Set(["sprint", "longjump", "weightlifting", "distance", "gymnastics", "diving", "volleyball", "badminton", "tennis", "basketball", "football"]);
   function sportPhoto(id, el) {
     if (window.CM_PREVIEW) return;
+    if (!SPORT_PHOTOS.has(id)) return;
     const url = `img/sport-${id}.jpg`;
     const apply = () => { el.style.backgroundImage = `url("${url}")`; el.classList.add("photo"); el.style.filter = ""; };
     if (photoCache[id] === true) return apply();
@@ -2551,20 +2553,47 @@
         <div class="row"><label for="fitLay">停训时长</label><select id="fitLay">${Object.entries(FITNESS.LAYOFFS).map(([k, n]) => `<option value="${k}" ${p.layoff === k ? "selected" : ""}>${n}</option>`).join("")}</select></div>
         <div class="row"><label for="fitDays">每周训练</label><select id="fitDays">${[3, 4, 5].map(n => `<option value="${n}" ${p.days === n ? "selected" : ""}>${n} 天</option>`).join("")}</select></div>
         <div class="row" ${p.days === 3 ? "" : "hidden"}><label for="fitSplit">3 天安排</label><select id="fitSplit"><option value="full" ${p.split3 !== "ppl" ? "selected" : ""}>全身</option><option value="ppl" ${p.split3 === "ppl" ? "selected" : ""}>推拉腿</option></select></div>
+        <div class="row"><label for="fitCalMode">热量算法</label><select id="fitCalMode"><option value="fireAim" ${p.calorieMode !== "formula" ? "selected" : ""}>先开枪再瞄准</option><option value="formula" ${p.calorieMode === "formula" ? "selected" : ""}>公式估算</option></select></div>
+        <div class="row" ${p.sex === "女" || p.showCycle ? "" : "hidden"} id="fitCycleRow"><label for="fitCycle">最近月经开始日</label><input id="fitCycle" type="date" value="${p.cycleStart || ""}"></div>
       </div>
       <h3 class="sec">伤病与禁忌</h3>
       <div class="fit-chips" id="fitInj">${Object.entries(FITNESS.INJURIES).map(([k, v]) => `<button data-k="${k}" aria-pressed="${p.injuries.includes(k)}">${esc(v.name)}</button>`).join("")}</div>
+      <h3 class="sec">结构适配与水平</h3>
+      <div class="fit-chips" id="fitStruct">
+        <button type="button" data-k="acromionType2" aria-pressed="${!!p.acromionType2}">肩峰二型适配</button>
+        <button type="button" data-k="anteriorShoulder" aria-pressed="${!!p.anteriorShoulder}">肩前不适</button>
+        <button type="button" data-k="showCycle" aria-pressed="${!!p.showCycle}">显示周期饮食</button>
+      </div>
+      <p class="fit-note">肩峰二型或肩前不适时，卧推和推举会自动收肘、改握距，或换成哑铃、地雷管等更友好的变式。水平不看训练年限，看框架、恢复和数据。</p>
+      <div class="fit-chips" id="fitTier">
+        <button type="button" data-k="framework" aria-pressed="${!!(p.tierCheck && p.tierCheck.framework)}">框架稳定</button>
+        <button type="button" data-k="recover" aria-pressed="${!!(p.tierCheck && p.tierCheck.recover)}">恢复跟得上</button>
+        <button type="button" data-k="progress" aria-pressed="${!!(p.tierCheck && p.tierCheck.progress)}">数据在进步</button>
+      </div>
       <div class="msg ok"><b>停训适应</b><br>${esc(adapt.note)}</div>
       ${p.injuries.map(k => `<p class="fit-note">${esc(FITNESS.INJURIES[k].note)}</p>`).join("")}
       <p class="fit-note">填好身高、体重、年龄后，课表和饮食才能计算。默认按停训半年以上、先做恢复期处理，可改成你的实际情况。</p>
       <button class="btn go" id="fitSaveProf" style="width:100%">保存建档</button>`;
     $("fitInj").querySelectorAll("button").forEach(b => b.onclick = () => b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") !== "true"));
+    if ($("fitStruct")) $("fitStruct").querySelectorAll("button").forEach(b => b.onclick = () => b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") !== "true"));
+    if ($("fitTier")) $("fitTier").querySelectorAll("button").forEach(b => b.onclick = () => b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") !== "true"));
     $("fitDays").onchange = () => { $("fitSplit").closest(".row").hidden = $("fitDays").value !== "3"; };
+    $("fitSex").onchange = () => { const row = $("fitCycleRow"); if (row) row.hidden = $("fitSex").value !== "女" && !( $("fitStruct") && $("fitStruct").querySelector('[data-k="showCycle"]').getAttribute("aria-pressed") === "true"); };
     $("fitSaveProf").onclick = async () => {
       p.height_cm = $("fitH").value; p.weight_kg = $("fitW").value; p.bodyFat = $("fitBf").value; p.age = $("fitAge").value;
       p.sex = $("fitSex").value; p.goal = $("fitGoal").value; p.layoff = $("fitLay").value; p.days = Number($("fitDays").value);
       p.split3 = $("fitSplit") ? $("fitSplit").value : "full";
+      p.calorieMode = $("fitCalMode") ? $("fitCalMode").value : "fireAim";
+      p.cycleStart = $("fitCycle") && $("fitCycle").value ? $("fitCycle").value : null;
       p.injuries = [...$("fitInj").querySelectorAll("button[aria-pressed=true]")].map(b => b.dataset.k);
+      p.acromionType2 = $("fitStruct") && $("fitStruct").querySelector('[data-k="acromionType2"]').getAttribute("aria-pressed") === "true";
+      p.anteriorShoulder = $("fitStruct") && $("fitStruct").querySelector('[data-k="anteriorShoulder"]').getAttribute("aria-pressed") === "true";
+      p.showCycle = $("fitStruct") && $("fitStruct").querySelector('[data-k="showCycle"]').getAttribute("aria-pressed") === "true";
+      p.tierCheck = {
+        framework: $("fitTier") && $("fitTier").querySelector('[data-k="framework"]').getAttribute("aria-pressed") === "true",
+        recover: $("fitTier") && $("fitTier").querySelector('[data-k="recover"]').getAttribute("aria-pressed") === "true",
+        progress: $("fitTier") && $("fitTier").querySelector('[data-k="progress"]').getAttribute("aria-pressed") === "true",
+      };
       if (!p.planStart) p.planStart = todayStr();
       const clean = FITNESS.sanitizeProfile(p), err = FITNESS.profileErrors(clean);
       if (err.length) { toast(err[0]); return; }
@@ -2617,7 +2646,8 @@
   }
   function renderFitPosture(box, a, p, head = "") {
     const labels = FITNESS.applyManualLabels(p.posture.labels || {}, p.posture.manual || {});
-    const corr = FITNESS.correctionsOf(labels);
+    const corr = FITNESS.correctionsOf(labels, p);
+    const causal = corr.causal || (window.METHOD ? METHOD.causalMap(p, labels) : { items: [], notes: [], principle: "" });
     const an = p.anthro || (p.posture && p.posture.anthro);
     const mech = an && (an.profile || (an.ratios ? FITNESS.mechProfile(an.ratios) : null));
     const limits = FITNESS.limitsOf(p);
@@ -2634,8 +2664,12 @@
       <h3 class="sec">解剖结构受限清单（可手动微调）</h3>
       <div class="fit-limits" id="fitLim">${Object.entries(FITNESS.LIMITS).map(([k, n]) => `<button data-k="${k}" aria-pressed="${!!(limits[k] && limits[k] !== "ok")}">${esc(n)}${limits[k] === "mild" ? " · 边缘" : limits[k] ? " · 提示" : ""}</button>`).join("")}</div>
       <p class="fit-note">勾选表示当前按该受限安排课表。可关掉误报，或手动打开现场看到的受限。2D 视频筛查不能代替康复评估。</p>
+      <h3 class="sec">疼痛与因果自查</h3>
+      <p class="fit-note">${esc(causal.principle || "疼痛部位不是问题部位。先查相邻关节和腔体对位。")}</p>
+      <div class="fit-chips" id="fitPain">${window.METHOD ? Object.entries(METHOD.PAINS).map(([k, n]) => `<button type="button" data-k="${k}" aria-pressed="${(p.pains || []).includes(k)}">${esc(n)}</button>`).join("") : ""}</div>
+      ${causal.items && causal.items.length ? `<div class="fit-card"><h3>先查哪里</h3>${causal.items.map(x => `<p><b>${esc(x.pain)}</b>　${esc(x.root)}</p>`).join("")}</div>` : ""}
       ${corr.anatomy.length ? `<div class="fit-card"><h3>紧张与薄弱（训练参考）</h3><ul>${corr.anatomy.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>
-        <div class="fit-card"><h3>纠正与激活（将写入热身）</h3><ul>${corr.drills.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
+        <div class="fit-card"><h3>纠正与激活（将写入热身）</h3><p class="fit-note">顺序：呼吸扩张与肩胛下角贴合 → 弱侧激活 → 再加载。贴合是下角贴住肋骨，不是夹紧肩胛。</p><ul>${corr.drills.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
       ${an && an.ratios ? `<div class="fit-card"><h3>身材力学画像</h3>
         <p>股骨/躯干 ${an.ratios.femurTorso ?? "–"}　股骨/胫骨 ${an.ratios.femurTibia ?? "–"}　臂长/躯干 ${an.ratios.armTorso ?? "–"}</p>
         <p>${esc(mech && mech.summary || "")}</p>
@@ -2672,6 +2706,14 @@
       const on = b.getAttribute("aria-pressed") !== "true";
       p.scan = p.scan || FITNESS.defaultProfile().scan;
       p.scan.manual = Object.assign({}, p.scan.manual || {}, { [b.dataset.k]: on ? "notable" : "ok" });
+      await saveFit(p); renderFit();
+    });
+    if ($("fitPain")) $("fitPain").querySelectorAll("button").forEach(b => b.onclick = async () => {
+      const on = b.getAttribute("aria-pressed") !== "true";
+      const set = new Set(p.pains || []);
+      if (on) set.add(b.dataset.k); else set.delete(b.dataset.k);
+      p.pains = [...set];
+      if (b.dataset.k === "anterior") p.anteriorShoulder = on;
       await saveFit(p); renderFit();
     });
   }
@@ -2760,7 +2802,13 @@
   function renderFitPlan(box, a, p, head = "") {
     const W = FITNESS.weekPlan(p);
     if (!W.ok) { box.innerHTML = `${head}<div class="msg"><b>还不能排课</b><br>${W.errors.map(esc).join("<br>")}</div><button class="btn go" id="fitNeedProf" style="width:100%">先去建档</button>`; $("fitNeedProf").onclick = () => { FIT.pane = "profile"; renderFit(); }; return; }
-    box.innerHTML = head + W.notes.map(n => `<p class="fit-note">${esc(n)}</p>`).join("") + W.days.map(d => `
+    const ready = window.METHOD ? METHOD.readinessOf(p) : null;
+    const readyCard = `<div class="fit-card" id="fitReady"><h3>今日状态</h3>
+      <p class="fit-note">记下训练状态、睡眠、食欲、情绪和日常活动量。恢复没回来就减载或维持，不叠加神经疲劳。</p>
+      <div class="fit-ready">${[["train","训练状态"],["sleep","睡眠"],["appetite","食欲"],["mood","情绪"],["neat","日常活动"]].map(([k, n]) => `<label>${n}<select data-ready="${k}"><option value="" ${!(Number((p.readiness || {})[k]) >= 1) ? "selected" : ""}>未记</option>${[1,2,3,4,5].map(v => `<option value="${v}" ${Number((p.readiness || {})[k]) === v ? "selected" : ""}>${v}</option>`).join("")}</select></label>`).join("")}</div>
+      <p class="fit-note">${esc(ready && ready.text || "")}</p>
+      <button class="btn sm" id="fitReadySave" type="button">保存今日状态</button></div>`;
+    box.innerHTML = head + readyCard + W.notes.map(n => `<p class="fit-note">${esc(n)}</p>`).join("") + W.days.map(d => `
       <article class="fit-card">
         <h3>${esc(d.day)}　${esc(d.parts)}${d.rest ? "" : "　" + (d.carb === "high" ? "高碳" : d.carb === "low" ? "低碳" : "中碳")}</h3>
         <p>热身激活</p><ul>${(d.warm || []).map(x => `<li>${esc(x)}</li>`).join("")}</ul>
@@ -2779,6 +2827,15 @@
       await saveFit(next.profile); toast("已替换动作"); renderFit();
     });
     $("fitGoExec").onclick = () => { FIT.pane = "exec"; renderFit(); };
+    if ($("fitReadySave")) $("fitReadySave").onclick = async () => {
+      p.readiness = p.readiness || {};
+      box.querySelectorAll("[data-ready]").forEach(sel => {
+        const v = Number(sel.value);
+        if (v >= 1 && v <= 5) p.readiness[sel.dataset.ready] = v;
+        else delete p.readiness[sel.dataset.ready];
+      });
+      await saveFit(p); toast("今日状态已保存"); renderFit();
+    };
     $("fitVid").onclick = () => startNew("general", { sportId: "hypertrophy", techId: "squat", athleteId: a.id });
     box.querySelectorAll("[data-detect]").forEach(b => b.onclick = () => openLift(b.dataset.detect, { athleteId: a.id, fromFit: true }));
   }
@@ -2800,7 +2857,18 @@
     const eaten = FOOD.eatenTotals(plan, eatenMap, extras);
     const remain = FOOD.remainOf(plan.targets, eaten);
     const trend = FOOD.weightTrend(st, today);
-    const cal = FOOD.calibrate(st, p.goal, today);
+    const readyNow = window.METHOD ? METHOD.readinessOf(p) : { deload: false };
+    const lowEnergy = !!(readyNow.known && readyNow.score != null && readyNow.score <= 2.6);
+    const neatDrop = !!(p.readiness && Number(p.readiness.neat) <= 2);
+    const ratePct = trend.ready && trend.rate != null ? trend.rate * 100 : null;
+    const fatStall = p.goal === "fatloss" && ratePct != null && ratePct > -0.15;
+    const flat = !!(trend.ready && Math.abs(trend.rate || 0) < 0.0015);
+    const cal = FOOD.calibrate(st, p.goal, today, {
+      sex: p.sex, plateau: !!(fatStall || (flat && (lowEnergy || neatDrop))),
+      lowEnergy, neatDrop,
+      strengthDrop: false,
+    });
+    const cards = window.METHOD ? METHOD.nutritionCards(p, today) : [];
     const cat = FIT.foodCat || "all";
     const q = FIT.foodQ || "";
     const foods = FOOD.searchFoods(q, cat);
@@ -2822,17 +2890,17 @@
         }).join("")}</div>
         <p class="fit-note">近 14 天　本周均 ${trend.thisWeek.avg == null ? "—" : trend.thisWeek.avg + " kg"}　上周均 ${trend.lastWeek.avg == null ? "—" : trend.lastWeek.avg + " kg"}${trend.delta == null ? "" : "　差 " + (trend.delta > 0 ? "+" : "") + trend.delta + " kg"}</p>
       </div>
-      <div class="fit-card" id="fitCalCard"><h3>热量校准</h3>
+      <div class="fit-card" id="fitCalCard"><h3>周校准 · 先开枪再瞄准</h3>
         <p>${esc(cal.text)}</p>
-        <p class="fit-note">当前校准 ${st.extraKcal ? ((st.extraKcal > 0 ? "+" : "") + st.extraKcal + " kcal") : "公式基线"}。增肌期望每周涨约 0.2%–0.5% 体重，减脂期望每周降约 0.4%–0.8%。</p>
+        <p class="fit-note">当前校准 ${st.extraKcal ? ((st.extraKcal > 0 ? "+" : "") + st.extraKcal + " kcal") : "初始计划"}。先观察两周，再按周改碳水。平台期先看精力和日常活动量，不先砍热量。</p>
         <div class="fit-cal-btns">
           <button class="btn sm ok" id="fitCalApply" type="button" ${cal.ready && cal.deltaKcal ? "" : "disabled"}>采纳并应用到碳循环目标</button>
-          <button class="btn sm" id="fitCalReset" type="button">还原为公式基线</button>
+          <button class="btn sm" id="fitCalReset" type="button">还原为初始计划</button>
         </div>
       </div>
       <div class="fit-card"><h3>每日目标</h3>
-        <p>基础代谢 ${D.bmr} kcal　维持 ${D.tdee} kcal　目标 ${D.target} kcal　周均 ${D.weekAvg} kcal</p>
-        <p>蛋白质 ${D.proteinG} g/天（${D.proteinPerKg} g/kg）${D.extraKcal ? "　已按晨重校准 " + (D.extraKcal > 0 ? "+" : "") + D.extraKcal + " kcal" : ""}</p>
+        <p>${D.calorieMode === "formula" ? `基础代谢 ${D.bmr} kcal　维持 ${D.tdee} kcal　` : ""}目标 ${D.target} kcal　周均 ${D.weekAvg} kcal</p>
+        <p>蛋白质 ${D.proteinG} g/天${D.calorieMode === "formula" ? `（${D.proteinPerKg} g/kg）` : "　碳蛋脂约 5:3:2"}${D.extraKcal ? "　已按周校准 " + (D.extraKcal > 0 ? "+" : "") + D.extraKcal + " kcal" : ""}</p>
         <div class="row fit-kcal"><label for="fitAdj">热量微调</label><input class="n" id="fitAdj" type="range" min="-200" max="200" step="25" value="${p.calorieAdjust || 0}"><span class="n" id="fitAdjN">${p.calorieAdjust || 0}</span></div>
       </div>
       <div class="fit-card" id="fitMealHead"><h3>今日配餐　${esc(day.carbName)}</h3>
@@ -2866,6 +2934,7 @@
         </div>
         ${extras.length ? extras.map((x, i) => { const f = FOOD.foodOf(x.id); const mac = FOOD.macrosOf(f, x.grams); return `<p class="fit-note">${esc(f ? f.name : x.id)} ${x.grams} g　${mac.kcal} kcal <button class="link" data-exdel="${i}" type="button">删除</button></p>`; }).join("") : `<p class="fit-note">加餐、饮料或没按配餐吃的食物可以记在这里。</p>`}
       </div>
+      ${cards.map(c => `<div class="fit-card"><h3>${esc(c.title)}</h3><p>${esc(c.text)}</p></div>`).join("")}
       ${D.notes.map(n => `<p class="fit-note">${esc(n)}</p>`).join("")}
       <div class="fit-diet">${D.days.map(d => `<div class="d"><div class="hd"><span>${esc(d.day)}　${esc(d.parts)}</span><span>${esc(d.carbName)}</span></div>
         <div class="mac"><div><b>${d.kcal}</b><span>kcal</span></div><div><b>${d.carbG}</b><span>碳水 g</span></div><div><b>${d.protein}</b><span>蛋白 g</span></div><div><b>${d.fat}</b><span>脂肪 g</span></div></div>
@@ -2894,7 +2963,7 @@
       if (!cal.ready || !cal.deltaKcal) { toast("目前不必调整热量"); return; }
       st = FOOD.applyCalibration(st, cal, today); saveFoodStore(st); toast("已应用到碳循环目标"); renderFit();
     };
-    $("fitCalReset").onclick = () => { st = FOOD.restoreBaseline(st); saveFoodStore(st); toast("已还原为公式基线"); renderFit(); };
+    $("fitCalReset").onclick = () => { st = FOOD.restoreBaseline(st); saveFoodStore(st); toast("已还原为初始计划"); renderFit(); };
     box.querySelectorAll("#fitMode button").forEach(b => b.onclick = () => { st.mode = b.dataset.m; saveFoodStore(st); renderFit(); });
     box.querySelectorAll("button[data-swapmeal]").forEach(b => b.onclick = () => {
       const sel = box.querySelector(`select[data-meal="${b.dataset.swapmeal}"][data-role="${b.dataset.role}"]`);
@@ -2951,7 +3020,7 @@
     if (!day || day.rest) {
       box.innerHTML = `${head}${restHtml}<p class="fit-note">今天是休息日。可以做轻松散步或拉伸。</p>`;
     } else {
-      box.innerHTML = `${head}${restHtml}<p class="fit-note">${esc(day.day)}　${esc(day.parts)}。点 ✓ 即完成本组，重量默认上次记录。大复合动作组间默认 150 秒，小肌群 75 秒。</p>` +
+      box.innerHTML = `${head}${restHtml}<p class="fit-note">${esc(day.day)}　${esc(day.parts)}。点 ✓ 即完成本组，重量默认上次记录。大复合动作组间默认 150 秒，小肌群 75 秒。框架散了就停组或降重。加重按一边 1.25 kg、合计 2.5 kg。</p>` +
         (day.main || []).map(m => {
           const d = draftOf(m.id, p, m);
           const done = (p.logs || []).filter(x => x.date === today && x.exId === m.id).length;
@@ -2959,6 +3028,7 @@
             <h3>${esc(m.name)}</h3>
             <p>${esc(m.scheme)}　已完成 ${done}/${m.sets} 组</p>
             <div class="fit-kg"><button type="button" data-kg="${m.id}" data-d="-2.5">−2.5kg</button><span class="n" id="fitKg-${m.id}">${d.kg} kg × ${d.reps || "–"}</span><button type="button" data-kg="${m.id}" data-d="2.5">＋2.5kg</button></div>
+            <p class="fit-note">停损红线：框架散了就停组或降重。下次加重合计 2.5 kg（一边 1.25 kg）。</p>
             <div class="fit-do"><button type="button" data-rep="${m.id}" data-d="-1">−1 次</button><button type="button" data-rep="${m.id}" data-d="1">＋1 次</button><button type="button" class="ok" data-done="${m.id}">✓ 完成本组</button></div>
             <div class="fit-feel">${[["green","绿 · 发力很准"],["yellow","黄 · 一般"],["red","红 · 没感觉或不适"]].map(([k, n]) => `<button type="button" data-feel="${m.id}" data-f="${k}" aria-pressed="${d.feel === k}">${n}</button>`).join("")}</div>
             <div class="fit-red" id="fitRed-${m.id}" ${d.feel === "red" || d.openRed ? "" : "hidden"}>
@@ -3619,9 +3689,10 @@
     if (!S.moveReport && window.MOVES && S.pose) attachMoveReport();
     const R = S.moveReport;
     if (!R || !R.layers) { $("layerBox").innerHTML = ""; if ($("evidencePack")) $("evidencePack").value = S.evidenceText || ""; if ($("aiOut")) $("aiOut").textContent = S.aiText || ""; return; }
-    $("layerBox").innerHTML = `<h3 class="sec">四层评判标准</h3>` + R.layers.map(L => `<div class="layer"><h4>${L.id}. ${esc(L.name)}</h4>${(L.hits || []).map(h => `<p>${esc(h.text)}</p>`).join("")}</div>`).join("");
+    const red = R.framework && R.framework.broken ? `<div class="fit-alert"><b>${esc(R.framework.redline || "停损红线：框架散了就停组或降重")}</b><p>${esc(R.framework.text || "")}</p></div>` : "";
+    $("layerBox").innerHTML = red + `<h3 class="sec">四层评判标准</h3>` + R.layers.map(L => `<div class="layer"><h4>${L.id}. ${esc(L.name)}</h4>${(L.hits || []).map(h => `<p>${esc(h.text)}</p>`).join("")}</div>`).join("");
     const profile = athleteProfileOf();
-    S.evidenceText = window.MOVES ? MOVES.evidencePack({ date: todayStr(), move: R.move, metrics: R.metrics, layers: R.layers, profile, feel: S.feel || "", view: R.camera && R.camera.view, occluded: R.occluded, moveId: S.moveId }) : "";
+    S.evidenceText = window.MOVES ? MOVES.evidencePack({ date: todayStr(), move: R.move, metrics: R.metrics, layers: R.layers, framework: R.framework, profile, feel: S.feel || "", view: R.camera && R.camera.view, occluded: R.occluded, moveId: S.moveId }) : "";
     if ($("evidencePack")) $("evidencePack").value = S.evidenceText;
     if ($("aiOut")) {
       const cached = S.aiText || (window.MOVES && MOVES.loadAiCache(S.savedId || S.moveId) || {}).text || "";

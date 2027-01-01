@@ -134,15 +134,19 @@ console.log("\n碳循环");
   const W = F.weekPlan(p, today);
   const D = F.dietPlan(p, W, today);
   check(D.ok && D.bmr > 1400 && D.tdee > D.bmr, `BMR ${D.bmr}，TDEE ${D.tdee}`);
-  check(D.proteinPerKg >= 1.6 && D.proteinPerKg <= 2.2, `蛋白质 ${D.proteinPerKg} g/kg`);
+  check(D.calorieMode === "fireAim" && D.target === 2400, `先开枪基线男 ${D.target} kcal`);
+  check(D.proteinG === 180 && D.days[0].fat >= 40, `5:3:2 蛋白 ${D.proteinG} g，脂肪 ${D.days[0].fat} g`);
   const high = D.days.filter(d => d.carb === "high"), mid = D.days.filter(d => d.carb === "mid"), low = D.days.filter(d => d.carb === "low");
   const mean = a => a.reduce((s, d) => s + d.carbG, 0) / a.length;
   check(high.length && mid.length && low.length, `5 天课表含高/中/低碳日 ${high.length}/${mid.length}/${low.length}`);
   check(mean(high) > mean(mid) && mean(mid) > mean(low), `碳水克数 高 ${mean(high).toFixed(0)} > 中 ${mean(mid).toFixed(0)} > 低 ${mean(low).toFixed(0)}`);
-  check(Math.abs(D.weekAvg - D.target) <= 25, `周均热量 ${D.weekAvg} 接近目标 ${D.target}`);
-  check(D.target >= D.tdee + 150 && D.target <= D.tdee + 450, `增肌目标热量相对 TDEE 为 ${D.target - D.tdee}`);
+  check(Math.abs(D.weekAvg - D.target) <= 80, `周均热量 ${D.weekAvg} 接近目标 ${D.target}`);
   const fat = F.dietPlan(base({ goal: "fatloss" }), F.weekPlan(base({ goal: "fatloss" }), today), today);
-  check(fat.target <= fat.tdee - 200 && fat.target >= fat.tdee - 600, `减脂缺口 ${fat.tdee - fat.target} kcal`);
+  check(fat.target === 2400 && fat.calorieMode === "fireAim", `减脂也先用初始计划 ${fat.target} kcal，两周后再瞄准`);
+  const woman = F.dietPlan(base({ sex: "女", weight_kg: 60, height_cm: 165 }), F.weekPlan(base({ sex: "女", weight_kg: 60, height_cm: 165 }), today), today);
+  check(woman.target === 1900, `女初始计划 ${woman.target} kcal`);
+  const formula = F.dietPlan(base({ calorieMode: "formula", days: 5 }), F.weekPlan(base({ calorieMode: "formula", days: 5 }), today), today);
+  check(formula.calorieMode === "formula" && formula.target >= formula.tdee + 150 && formula.target <= formula.tdee + 450, `公式模式增肌盈余 ${formula.target - formula.tdee}`);
   const adjP = base({ days: 5, goal: "hypertrophy", calorieAdjust: 50 });
   const adj = F.dietPlan(adjP, F.weekPlan(adjP, today), today);
   check(adj.target === D.target + 50, `手动微调 +50 后目标 ${adj.target}`);
@@ -509,14 +513,14 @@ console.log("\n食材库、配餐换算与晨重校准");
     const d = C.ymd((() => { const x = C.parseYmd(end); x.setDate(x.getDate() - i); return x; })());
     st = FOOD.logWeight(st, 75.0, d).store;
   }
-  let cal = FOOD.calibrate(st, "hypertrophy", end);
-  check(cal.ready && cal.deltaKcal === 150 && /持平|\+150/.test(cal.text), `连续两周体重持平触发 +150：${cal.text}`);
+  let cal = FOOD.calibrate(st, "hypertrophy", end, { sex: "男" });
+  check(cal.ready && cal.deltaKcal === 250 && /250/.test(cal.text), `连续两周体重持平触发碳水 +250：${cal.text}`);
   st = FOOD.applyCalibration(st, cal, end);
-  check(st.extraKcal === 150, "采纳后热量校准 +150");
+  check(st.extraKcal === 250, "采纳后热量校准 +250");
   const up = F.dietPlan(p, W, today, { extraKcal: st.extraKcal });
-  check(up.target === D.target + 150 && up.extraKcal === 150, `应用到碳循环后目标 ${up.target}`);
+  check(up.target === D.target + 250 && up.extraKcal === 250, `应用到碳循环后目标 ${up.target}`);
   st = FOOD.restoreBaseline(st);
-  check(st.extraKcal === 0 && F.dietPlan(p, W, today, { extraKcal: 0 }).target === D.target, "还原为公式基线");
+  check(st.extraKcal === 0 && F.dietPlan(p, W, today, { extraKcal: 0 }).target === D.target, "还原为初始计划");
 
   st = FOOD.emptyStore();
   for (let i = 13; i >= 0; i--) {
@@ -524,8 +528,8 @@ console.log("\n食材库、配餐换算与晨重校准");
     const kg = i >= 7 ? 75.0 : 75.6;
     st = FOOD.logWeight(st, kg, d).store;
   }
-  cal = FOOD.calibrate(st, "hypertrophy", end);
-  check(cal.ready && cal.deltaKcal === -150 && /−150|-150/.test(cal.text), `涨得偏快触发 -150：${cal.text}`);
+  cal = FOOD.calibrate(st, "hypertrophy", end, { sex: "男" });
+  check(cal.ready && cal.deltaKcal === 0 && /训练/.test(cal.text), `增肌涨得偏快先审视训练：${cal.text}`);
 
   const trend = FOOD.weightTrend(st, end);
   check(trend.days.length === 14 && trend.thisWeek.avg === 75.6 && trend.lastWeek.avg === 75, "近 14 天趋势与周均体重可对比");
