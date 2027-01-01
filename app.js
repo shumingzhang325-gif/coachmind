@@ -789,11 +789,11 @@
           roiBoxes[i] = [sx, sy, side];
           rctx.drawImage(hiddenVideo, sx * kv, sy * kv, side * kv, side * kv, 0, 0, CROP, CROP);
           const r = lm.detectForVideo(rc, ts);
-          cands = (r.landmarks || []).map(l => l.map(p => [sx + p.x * side, sy + p.y * side, p.visibility == null ? 1 : p.visibility]));
+          cands = (r.landmarks || []).map(l => l.map(p => [sx + p.x * side, sy + p.y * side, p.visibility == null ? 1 : p.visibility, p.z == null ? 0 : p.z * side]));
           worlds = (r.worldLandmarks || []).map(packWorld);
         } else {
           const r = lm.detectForVideo(pc, ts);
-          cands = (r.landmarks || []).map(l => l.map(p => [p.x * S.W, p.y * S.H, p.visibility == null ? 1 : p.visibility]));
+          cands = (r.landmarks || []).map(l => l.map(p => [p.x * S.W, p.y * S.H, p.visibility == null ? 1 : p.visibility, p.z == null ? 0 : p.z * S.W]));
           worlds = (r.worldLandmarks || []).map(packWorld);
         }
         const hipOf = f => [(f[23][0] + f[24][0]) / 2, (f[23][1] + f[24][1]) / 2];
@@ -852,6 +852,14 @@
       const sm = MOVES.smoothSequence(pose, S.fpsReal, { explosive });
       for (let i = 0; i < pose.length; i++) pose[i] = sm.frames[i];
       S.occluded = sm.occluded;
+    }
+    if (window.REPLAY3D) {
+      const ens = REPLAY3D.ensureWorldSequence(pose, world, { W: S.W, H: S.H });
+      world = ens.world; S.worldFallback = ens.usedFallback;
+    }
+    if (window.MOVES) {
+      const explosiveW = S.moveId && MOVES.byId(S.moveId) && (MOVES.byId(S.moveId).pattern === "olympic" || MOVES.byId(S.moveId).pattern === "sprint_jump");
+      world = MOVES.smoothSequence(world, S.fpsReal, { explosive: explosiveW }).frames;
     }
     S.pose = pose; S.world = world; S.bar = bar; S.N = N; S.dupes = dupes; S.sameFrames = sameFrames;
     S.detectedRatio = pose.filter(Boolean).length / Math.max(1, N);
@@ -967,6 +975,7 @@
       <div class="lbl ${m0.hit ? "hit" : ""}">${m0.name}${m0.hit ? "　偏离参考值" : ""}</div>
       <div class="sub">${[m1, m2].map(m => `<div class="${m.hit ? "hit" : ""}"><b>${m.v}<small>${m.unit}</small></b><span class="lbl">${m.name}</span></div>`).join("")}</div>`;
     $("resNotes").innerHTML = (R.notes || []).map(n => `<div class="msg">${esc(n)}</div>`).join("");
+    renderSymSummary();
     const U = CM.uncertainty ? CM.uncertainty(R) : {};     // 每个指标的测量误差（帧率、方法、关键点抖动）
     $("metrics").innerHTML = Object.entries(R.summary).filter(([k]) => k !== "side_analyzed" && k !== "jump_fitted").map(([k, v]) => {
       const [name, unit] = CM.LABELS[k] || [k, ""];
@@ -1123,7 +1132,7 @@
     svg.addEventListener("pointermove", e => { if (e.buttons) stripSeek(e); });
   }
   function stripSeek(e) {
-    if (!S.url || $("playerWrap").hidden) return;
+    if ((!S.url && !S.demo) || $("playerWrap").hidden) return;
     const svg = $("stripSvg"), b = svg.getBoundingClientRect(), vb = svg.viewBox.baseVal;
     const xv = (e.clientX - b.left) / b.width * vb.width;
     let best = 0, bd = Infinity;
@@ -1136,55 +1145,202 @@
     const dot = $("pathDot"); if (dot && S.pathPt) { const p = S.pathPt(Math.min(i, S.result.series.h.length - 1)); dot.setAttribute("cx", p[0]); dot.setAttribute("cy", p[1]); }
   }
 
-  // 播放器
+  // 播放器 + 3D 骨架回放
+  const synthCv = $("playSynth"), synthCtx = synthCv ? synthCv.getContext("2d") : null;
+  const skelCv = $("skel3d"), skelCtx = skelCv ? skelCv.getContext("2d") : null;
+  let cam3d = window.REPLAY3D ? REPLAY3D.defaultCam() : null;
+  let camGoal = cam3d, camAnim = 0, orbitBound = false, demoTimer = 0, demoLast = 0;
+  function playRate() { const b = document.querySelector(".speed [aria-pressed=true]"); return b ? Number(b.dataset.rate) : 0.25; }
   function frameOf(t) { return Math.max(0, Math.min(S.N - 1, Math.round((t - S.start) * S.fpsFile - 0.5))); }
+  function playIndex() { return S.demo ? Math.max(0, Math.min((S.N || 1) - 1, Math.round(S.playI || 0))) : frameOf(pv.currentTime); }
+  function poseAt(i) { return ((S.result && S.result.pose) || S.pose || [])[i]; }
+  function worldAt(i) { return (S.world || [])[i]; }
+  function fitCanvas(cv, cssW, cssH) {
+    const dpr = window.devicePixelRatio || 1;
+    const w = Math.max(2, Math.round(cssW * dpr)), h = Math.max(2, Math.round(cssH * dpr));
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  }
+  function drawSynthFrame(i) {
+    if (!synthCv || !synthCtx || !S.demo) return;
+    const box = synthCv.parentElement;
+    const cssW = box.clientWidth || S.W || 360;
+    const maxH = 240;
+    const cssH = Math.min(maxH, Math.round(cssW * ((S.H || 640) / (S.W || 360))));
+    synthCv.style.width = cssW + "px"; synthCv.style.height = cssH + "px";
+    fitCanvas(synthCv, cssW, cssH);
+    synthCtx.fillStyle = "#111111"; synthCtx.fillRect(0, 0, synthCv.width, synthCv.height);
+    const p = poseAt(i);
+    if (p) {
+      const scale = Math.min(synthCv.width / S.W, synthCv.height / S.H);
+      const ox = (synthCv.width - S.W * scale) / 2, oy = (synthCv.height - S.H * scale) / 2;
+      synthCtx.save(); synthCtx.translate(ox, oy);
+      drawOverlay(synthCtx, p, { scale, bar: S.bar, i });
+      synthCtx.restore();
+    }
+  }
+  function draw3dFrame(i) {
+    if (!skelCv || !skelCtx || !window.REPLAY3D) return;
+    const cssW = skelCv.clientWidth || 320, cssH = skelCv.clientHeight || 280;
+    fitCanvas(skelCv, cssW, cssH);
+    if (camAnim) {
+      camAnim = Math.min(1, camAnim + 0.12);
+      cam3d = REPLAY3D.lerpCam(cam3d, camGoal, camAnim);
+      if (camAnim >= 1) camAnim = 0;
+      else requestAnimationFrame(() => draw3dFrame(playIndex()));
+    }
+    const world = worldAt(i) || (poseAt(i) && REPLAY3D.synthWorldFrom2d(poseAt(i), { W: S.W, H: S.H }));
+    const sym = (S.symSeq && S.symSeq.frames[i]) || REPLAY3D.frameSymmetry(world, poseAt(i));
+    REPLAY3D.renderFrame(skelCtx, world, cam3d, { symmetry: sym, callouts: true });
+    renderSymChips(sym);
+    setPhaseHead(i);
+  }
+  function renderSymChips(sym) {
+    const box = $("symChips"); if (!box || !window.REPLAY3D) return;
+    box.innerHTML = REPLAY3D.chipText(sym).map(c => `<span class="${c.warn ? "warn" : ""}">${esc(c.t)}</span>`).join("");
+  }
+  function renderSymSummary() {
+    const box = $("symSummary"); if (!box) return;
+    if (!window.REPLAY3D || !S.pose) { box.hidden = true; return; }
+    S.symSeq = REPLAY3D.sequenceSymmetry(S.pose, S.world);
+    const move = window.MOVES && S.moveId ? MOVES.byId(S.moveId) : { pattern: S.action === "sprint" ? "sprint_jump" : "core", name: actionLabel(S) };
+    S.timeline = REPLAY3D.buildTimeline(S.pose, S.world, S.fpsReal, move, S.moveReport && S.moveReport.framework);
+    box.hidden = false;
+    box.innerHTML = `<b>重心与左右对称</b><br>${esc(S.symSeq.summary)}${S.worldFallback ? "<br><small>部分帧没有世界坐标，已用画面关键点加深度回退估算。</small>" : ""}`;
+  }
+  function setPhaseHead(i) {
+    const hd = $("phaseHead"); if (!hd || !S.N) return;
+    hd.style.left = (S.N > 1 ? i / (S.N - 1) * 100 : 0) + "%";
+  }
+  function renderPhaseTimeline() {
+    const trk = $("phaseTrk"); if (!trk) return;
+    const tl = S.timeline; if (!tl) { trk.innerHTML = ""; return; }
+    const n = Math.max(1, (S.N || tl.n) - 1);
+    const x = f => (f / n * 100);
+    const blocks = (tl.phases || []).map(p => `<i class="ph ${esc(p.kind)}" style="left:${x(p.start)}%;width:${Math.max(0.6, x(p.end) - x(p.start))}%" title="${esc(p.label)}"></i>`).join("");
+    const marks = (tl.events || []).map((e, k) => `<button type="button" class="mk ${e.red ? "red" : ""}" data-k="${k}" style="left:${x(e.frame)}%" aria-label="${esc(e.label)}"></button>`).join("");
+    trk.innerHTML = `${blocks}${marks}<b class="hd" id="phaseHead"></b>`;
+    trk.querySelectorAll(".mk").forEach(btn => btn.onclick = ev => {
+      ev.stopPropagation();
+      const e = tl.events[Number(btn.dataset.k)];
+      if (!e) return;
+      gotoFrame(e.frame);
+      if ($("phaseWhy")) $("phaseWhy").textContent = e.red ? (`第 ${e.frame + 1} 帧：${e.why || e.label}`) : (`第 ${e.frame + 1} 帧：${e.label}`);
+    });
+  }
+  function phaseSeek(e) {
+    const trk = $("phaseTrk"); if (!trk || !S.N) return;
+    const b = trk.getBoundingClientRect();
+    const t = clamp01((e.clientX - b.left) / Math.max(1, b.width));
+    gotoFrame(Math.round(t * (S.N - 1)));
+  }
+  const clamp01 = v => Math.max(0, Math.min(1, v));
+  function bindReplayUi() {
+    if (!window.REPLAY3D || !skelCv) return;
+    if (!orbitBound) {
+      REPLAY3D.bindOrbit(skelCv, () => cam3d, c => { cam3d = c; camGoal = c; camAnim = 0; $("camPills") && $("camPills").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.cam === "free")); }, () => draw3dFrame(playIndex()));
+      orbitBound = true;
+    }
+    if ($("camPills")) $("camPills").querySelectorAll("button").forEach(b => b.onclick = () => {
+      $("camPills").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b));
+      camGoal = REPLAY3D.camFromPreset(b.dataset.cam, cam3d);
+      camAnim = 0.001;
+      draw3dFrame(playIndex());
+    });
+    if ($("replayModes")) $("replayModes").querySelectorAll("button").forEach(b => b.onclick = () => {
+      $("replayModes").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b));
+      if ($("replayStage")) $("replayStage").dataset.mode = b.dataset.mode;
+      drawPlayFrame();
+    });
+    const trk = $("phaseTrk");
+    if (trk && !trk.dataset.bound) {
+      trk.dataset.bound = "1";
+      trk.addEventListener("pointerdown", phaseSeek);
+      trk.addEventListener("pointermove", e => { if (e.buttons) phaseSeek(e); });
+    }
+  }
   function drawPlayFrame() {
-    const i = frameOf(pv.currentTime);
-    const w = pv.clientWidth, h = pv.clientHeight, dpr = window.devicePixelRatio || 1;
+    const i = playIndex();
+    const host = S.demo && synthCv ? synthCv : pv;
+    const w = host.clientWidth || S.W || 320, h = host.clientHeight || S.H || 240, dpr = window.devicePixelRatio || 1;
     if (ov.width !== Math.round(w * dpr)) { ov.width = Math.round(w * dpr); ov.height = Math.round(h * dpr); }
     octx.clearRect(0, 0, ov.width, ov.height);
-    drawOverlay(octx, ((S.result && S.result.pose) || S.pose)[i], { scale: ov.width / S.W, bar: S.bar, i, contactSide: contactByFrame && contactByFrame.get(i), air: S.action === "general" && S.result.series && S.result.series.air && S.result.series.air[i] });
+    if (S.demo) drawSynthFrame(i);
+    else drawOverlay(octx, poseAt(i), { scale: ov.width / S.W, bar: S.bar, i, contactSide: contactByFrame && contactByFrame.get(i), air: S.action === "general" && S.result.series && S.result.series.air && S.result.series.air[i] });
     $("playScrub").value = i;
     $("playHead").style.left = (S.N > 1 ? i / (S.N - 1) * 100 : 0) + "%";
     $("frameInfo").textContent = `第 ${i + 1} 帧，共 ${S.N} 帧`;
     $("frameMs").textContent = `${(i / S.fpsReal * 1000).toFixed(0)} ms`;
     setPlayhead(i);
+    draw3dFrame(i);
   }
   async function gotoFrame(i) {
     stopPlayback();
-    await seek(pv, S.start + (Math.max(0, Math.min(S.N - 1, i)) + 0.5) / S.fpsFile);
+    i = Math.max(0, Math.min(S.N - 1, i));
+    if (S.demo) { S.playI = i; drawPlayFrame(); return; }
+    await seek(pv, S.start + (i + 0.5) / S.fpsFile);
     drawPlayFrame();
   }
   function loop() {
     if (!playing) return;
+    if (S.demo) {
+      const now = performance.now();
+      const dt = (now - demoLast) / 1000; demoLast = now;
+      S.playI = (S.playI || 0) + dt * S.fpsReal * playRate();
+      if (S.playI >= S.N - 1) S.playI = 0;
+      drawPlayFrame();
+      demoTimer = requestAnimationFrame(loop);
+      return;
+    }
     if (pv.currentTime >= S.end - 1e-3) { pv.currentTime = S.start; }
     drawPlayFrame();
     if ("requestVideoFrameCallback" in pv) pv.requestVideoFrameCallback(loop); else requestAnimationFrame(loop);
   }
   const ICON_PLAY = "<svg viewBox=\"0 0 24 24\" fill=\"currentColor\"><path d=\"M8 5v14l11-7z\"/></svg>", ICON_PAUSE = "<svg viewBox=\"0 0 24 24\" fill=\"currentColor\"><rect x=\"6\" y=\"5\" width=\"4\" height=\"14\" rx=\"1\"/><rect x=\"14\" y=\"5\" width=\"4\" height=\"14\" rx=\"1\"/></svg>";
-  function stopPlayback() { playing = false; pv.pause(); $("playBtn").innerHTML = ICON_PLAY; $("playBtn").setAttribute("aria-label", "播放"); }
+  function stopPlayback() { playing = false; pv.pause(); if (demoTimer) cancelAnimationFrame(demoTimer); demoTimer = 0; $("playBtn").innerHTML = ICON_PLAY; $("playBtn").setAttribute("aria-label", "播放"); }
   async function setupPlayer() {
-    pv.src = S.url;
     $("playScrub").max = S.N - 1;
+    bindReplayUi();
+    renderPhaseTimeline();
+    if ($("replayStage")) $("replayStage").classList.toggle("demo", !!S.demo);
+    cam3d = window.REPLAY3D ? REPLAY3D.camFromPreset("original") : null;
+    camGoal = cam3d; camAnim = 0;
+    if ($("camPills")) $("camPills").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.cam === "original"));
+    if ($("phaseWhy")) $("phaseWhy").textContent = S.demo ? "示例动作：拖动 3D 画面可 360° 旋转，红点是故意做出的代偿。" : "";
+    if (S.demo) { S.playI = 0; drawPlayFrame(); return; }
+    pv.src = S.url;
     try { await primeVideo(pv); } catch (e) { toast("回放视频加载失败"); }
     await gotoFrame(0);
   }
   $("playBtn").onclick = async () => {
     if (playing) { stopPlayback(); return; }
-    const rate = Number(document.querySelector(".speed [aria-pressed=true]").dataset.rate);
-    pv.playbackRate = rate;
     playing = true; $("playBtn").innerHTML = ICON_PAUSE; $("playBtn").setAttribute("aria-label", "暂停");
+    if (S.demo) { demoLast = performance.now(); loop(); return; }
+    pv.playbackRate = playRate();
     try { await pv.play(); } catch (e) { stopPlayback(); toast("无法播放"); return; }
     loop();
   };
-  $("prevFrame").onclick = () => gotoFrame(frameOf(pv.currentTime) - 1);
-  $("nextFrame").onclick = () => gotoFrame(frameOf(pv.currentTime) + 1);
+  $("prevFrame").onclick = () => gotoFrame(playIndex() - 1);
+  $("nextFrame").onclick = () => gotoFrame(playIndex() + 1);
   $("playScrub").oninput = e => gotoFrame(Number(e.target.value));
   document.querySelectorAll(".speed button").forEach(b => b.onclick = () => {
     document.querySelectorAll(".speed button").forEach(x => x.setAttribute("aria-pressed", x === b));
-    pv.playbackRate = Number(b.dataset.rate);
+    if (!S.demo) pv.playbackRate = Number(b.dataset.rate);
   });
   window.addEventListener("resize", () => { if ($("v-result").classList.contains("on") && !$("playerWrap").hidden) drawPlayFrame(); });
+  if ($("demoReplayBtn")) $("demoReplayBtn").onclick = () => startDemoReplay();
+  function startDemoReplay() {
+    if (!window.REPLAY3D) return toast("3D 回放模块未加载");
+    const demo = REPLAY3D.demoSequence({ fps: 30, W: 360, H: 640 });
+    for (const k of Object.keys(S)) delete S[k];
+    S.demo = true; S.action = "general"; S.moveId = "squat"; S.athleteName = "示例动作";
+    S.pose = demo.pose; S.world = demo.world; S.N = demo.N; S.fpsReal = demo.fps; S.fpsFile = demo.fps;
+    S.W = demo.W; S.H = demo.H; S.start = 0; S.end = demo.N / demo.fps; S.playI = 0;
+    S.date = new Date().toISOString(); S.worldFallback = false;
+    computeResult(1);
+    if (S.result && S.result.notes) S.result.notes.unshift(demo.note);
+    S.saved = false; S.savedId = null; S.verdicts = {}; S.coachNote = "";
+    showResult(true);
+  }
 
   // ---------------- 保存、分享、历史 ----------------
   function packSeries() {
