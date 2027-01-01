@@ -479,7 +479,7 @@
     if (k === "shoulderY") return feat.shoulderY;
     return feat.hipY;
   }
-  const RECLINE_IDS = new Set(["bench", "closeBench", "inclineBench", "dbBench", "inclineDbBench", "inclineDbPress", "machineChest", "cableFly", "pecDeck", "pushup", "pikePush", "dip", "benchDip", "hipThrust", "gluteBridge", "lyingCurl", "crunch", "dbRear"]);
+  const RECLINE_IDS = new Set(["bench", "closeBench", "inclineBench", "dbBench", "inclineDbBench", "inclineDbPress", "machineChest", "cableFly", "pecDeck", "pushup", "pikePush", "dip", "benchDip", "hipThrust", "gluteBridge", "lyingCurl", "crunch", "dbRear", "bbDeclineBench", "smithInclineBench", "dbInclineBench", "dbDeclineBench", "dbFly", "closeGripBench", "skullCrusher", "dbSkull", "bbHipThrust"]);
   const SEATED_IDS = new Set(["pulldown", "widePulldown", "closePulldown", "oneArmPulldown", "bandPulldown", "seatRow", "machineRow", "legpress", "hackSquat", "legExt", "seatCurl", "machineShoulder"]);
   const BENT_IDS = new Set(["row", "dbRow", "tBarRow", "cableRow", "bandRow", "facePull", "bandFace", "straightArm"]);
   function postureOf(cfg) {
@@ -796,7 +796,38 @@
     const step = kept.length / cap;
     const out = [];
     for (let i = 0; i < cap; i++) out.push(kept[Math.min(kept.length - 1, Math.floor(i * step))]);
+    if (out[out.length - 1] !== kept[kept.length - 1]) out[out.length - 1] = kept[kept.length - 1];
     return out;
+  }
+  function makeClipBuf(cap) {
+    return { frames: [], stride: 1, tick: 0, cap: cap || 240, lastT: -1 };
+  }
+  function pushAdaptiveClip(buf, frame, minDt) {
+    const b = buf || makeClipBuf(240);
+    if (!frame) return b;
+    const t = isF(frame.t) ? frame.t : 0;
+    if (b.lastT >= 0 && t - b.lastT < (minDt || 1 / 12) - 1e-6) return b;
+    b.lastT = t;
+    b.tick++;
+    if (b.tick % b.stride !== 0) return b;
+    b.frames.push(frame);
+    while (b.frames.length > b.cap) {
+      const last = b.frames[b.frames.length - 1];
+      b.frames = b.frames.filter((_, i) => i % 2 === 0);
+      if (b.frames[b.frames.length - 1] !== last) b.frames.push(last);
+      b.stride *= 2;
+    }
+    return b;
+  }
+  function nearestFrameByTime(times, t) {
+    const arr = times || [];
+    if (!arr.length) return 0;
+    let best = 0, bd = 1e9;
+    arr.forEach((tt, i) => {
+      const d = Math.abs((isF(tt) ? tt : i) - t);
+      if (d < bd) { bd = d; best = i; }
+    });
+    return best;
   }
   function liveReplayPack(pose, world, diagnosis, opts) {
     const R = typeof module !== "undefined" && module.exports ? (() => { try { return require("./replay3d.js"); } catch (e) { return null; } })() : (typeof REPLAY3D !== "undefined" ? REPLAY3D : null);
@@ -814,10 +845,18 @@
     }
     const extra = [];
     const tags = (diagnosis && diagnosis.markers) || [];
+    const clipTimes = clipPose.map(f => f.t);
     if (tags.length && poseSeq.length) {
       tags.forEach(m => {
-        const frame = Math.max(0, Math.min(poseSeq.length - 1, Math.round((m.i / Math.max(1, tags[tags.length - 1].i || 1)) * (poseSeq.length - 1))));
-        extra.push({ frame, kind: "red", red: true, label: "框架 / 代偿", why: m.why || "代偿", hits: [] });
+        let frame;
+        if (isF(m.t) && clipTimes.some(isF)) frame = nearestFrameByTime(clipTimes, m.t);
+        else if (isF(m.i) && o.times && o.times.length) {
+          const srcT = o.times[Math.max(0, Math.min(o.times.length - 1, m.i))];
+          frame = isF(srcT) ? nearestFrameByTime(clipTimes, srcT) : Math.max(0, Math.min(poseSeq.length - 1, m.i));
+        } else {
+          frame = Math.max(0, Math.min(poseSeq.length - 1, m.i || 0));
+        }
+        extra.push({ frame, kind: "red", red: true, label: "框架 / 代偿", why: m.why || "代偿", hits: [], t: m.t });
       });
     }
     extra.forEach(ev => {
@@ -833,7 +872,7 @@
     });
     timeline.events = timeline.events.filter(e => !e.red).concat(merged).sort((a, b) => a.frame - b.frame);
     timeline.redCount = merged.length;
-    return { pose: poseSeq, world: ens.world, timeline, n: poseSeq.length, fps: o.fps || 12, usedFallback: !!ens.usedFallback, redCount: timeline.redCount };
+    return { pose: poseSeq, world: ens.world, timeline, n: poseSeq.length, fps: o.fps || 12, usedFallback: !!ens.usedFallback, redCount: timeline.redCount, times: clipTimes };
   }
   function blankPose() { return Array.from({ length: 33 }, () => [0, 0, 0.2]); }
   function putP(lm, i, x, y, v) { lm[i] = [x, y, v == null ? 0.95 : v]; }
@@ -1141,6 +1180,7 @@
     configOf, coverage, liftIds, sportConfigs, patternIdOf, viewName,
     viewRatio, classifyView, detectView, liveRelayHint, diagnoseLive,
     downsampleClip, liveReplayPack, demoFrontLateralSet, evidenceFromLive, lateralPose,
+    makeClipBuf, pushAdaptiveClip, nearestFrameByTime,
     features, faultsOf, readyPose, inFrame, postureOf, gateMsg, hudLines, stabilityOf, symmetryOf,
     Session, VoiceGate, relayOf, compareSets, cardSpec,
     loadStore, saveStore, rememberSet, setsOf, emptyStore,

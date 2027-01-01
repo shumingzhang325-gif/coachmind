@@ -372,6 +372,10 @@
     if (days < 14) {
       return { ready: false, deltaKcal: 0, branch: "observe", text: "先按初始计划观察两周，记下晨重、训练和状态，再按周微调。先开枪，再瞄准。" };
     }
+    const ratePct = Number(o.ratePct);
+    if (goal === "fatloss" && isF(ratePct) && ratePct <= -1) {
+      return { ready: true, deltaKcal: 150, branch: "rapidLoss", text: `体重下降超过每周 1%（约 ${Math.abs(ratePct).toFixed(2)}%/周）：先把热量加回 150 kcal/天，避免掉太快、掉肌肉。` };
+    }
     const plateau = plateauDiagnose(o);
     if (plateau.hit) return plateau;
     const stall = !!o.stall;
