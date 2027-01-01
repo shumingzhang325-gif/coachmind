@@ -1267,6 +1267,61 @@ input[type="checkbox"]:checked::after { content: ""; width: 6px; height: 11px; b
   .cm-tilt::after { display: none; }
 }
 
+/* 3D 多角度骨架回放：深色取景、机位胶囊、相位时间轴 */
+.demo-replay { width: 100%; margin: 12px 0 4px; }
+#v-result { padding-bottom: 120px; }
+#playerWrap { padding-bottom: 24px; }
+@media (min-width: 900px) { .result .left { padding-bottom: 120px; } }
+.replay-modes, .cam-pills { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 8px; }
+.replay-modes button, .cam-pills button {
+  border: 1px solid rgba(17,17,17,0.12); background: #FFFFFF; color: #111111;
+  border-radius: 999px; min-height: 36px; padding: 0 12px; font-size: 13px;
+}
+.replay-modes button[aria-pressed="true"], .cam-pills button[aria-pressed="true"] {
+  background: #111111; border-color: #111111; color: #F5F2EB;
+}
+.replay-stage { display: grid; gap: 10px; }
+.replay-pane { position: relative; }
+.replay-3d { background: #111111; border-radius: 16px; overflow: hidden; min-height: 240px; }
+.replay-3d canvas { display: block; width: 100%; height: 280px; touch-action: none; background: #111111; }
+.cam-pills button[aria-pressed="true"] { background: #B8532F; border-color: #B8532F; color: #F5F2EB; }
+#playSynth { display: none; width: 100%; max-height: 58vh; background: #111111; }
+.replay-stage.demo #playVideo { display: none; }
+.replay-stage.demo #playSynth { display: block; }
+.replay-stage.demo .framebox { width: 100%; min-height: 220px; background: #111111; }
+.replay-stage.demo .replay-video { min-height: 220px; }
+.sym-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.sym-chips span { font-size: 12px; padding: 6px 10px; border-radius: 999px; background: #EFEBE3; color: #111111; }
+.sym-chips span.warn { background: rgba(153,27,27,0.10); color: #991B1B; }
+.phase-tl { margin-top: 12px; background: #111111; border-radius: 16px; padding: 10px 10px 8px; color: #F5F2EB; }
+.phase-tl .trk { position: relative; height: 36px; border-radius: 8px; overflow: hidden; background: #1a1a1a; cursor: pointer; touch-action: none; }
+.phase-tl .ph { position: absolute; top: 0; bottom: 0; opacity: 0.9; }
+.phase-tl .ph.ecc { background: #6B6560; }
+.phase-tl .ph.bottom { background: #B8532F; }
+.phase-tl .ph.con { background: #E7A183; }
+.phase-tl .ph.move { background: #3a3a3a; }
+.phase-tl .mk { position: absolute; top: 2px; width: 14px; height: 32px; margin-left: -7px; border: 0; padding: 0; border-radius: 4px; background: #F5F2EB; }
+.phase-tl .mk.red { background: #FF5A4A; }
+.phase-tl .hd { position: absolute; top: 0; bottom: 0; width: 2px; background: #F5F2EB; pointer-events: none; }
+.phase-why { margin: 8px 0 0; font-size: 13px; color: #E7A183; min-height: 1.2em; }
+.phase-cap { display: flex; justify-content: space-between; font-size: 12px; color: rgba(245,242,235,0.62); margin-top: 6px; }
+.sym-sum { margin-top: 8px; }
+@media (min-width: 900px) {
+  .replay-stage { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .replay-modes { display: none; }
+  .replay-3d canvas { height: 240px; }
+  .replay-stage.demo #playSynth { max-height: 240px; }
+}
+@media (max-width: 899px) {
+  .replay-stage[data-mode="video"] .replay-3d { display: none; }
+  .replay-stage[data-mode="pip"] .replay-video { position: absolute; right: 10px; bottom: 52px; width: 34%; z-index: 2; border-radius: 10px; overflow: hidden; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+  .replay-stage[data-mode="pip"] { position: relative; }
+  .replay-stage[data-mode="pip"] .replay-3d canvas { height: 52vh; }
+  .replay-stage[data-mode="split"] .replay-3d canvas { height: 240px; }
+  .replay-stage.demo #playSynth, .replay-stage.demo .framebox, .replay-stage.demo .replay-video { max-height: 240px; min-height: 200px; }
+  .replay-stage[data-mode="pip"].demo #playSynth { max-height: 140px; min-height: 100px; }
+}
+
 </style>
 </head>
 <body>
@@ -1374,6 +1429,8 @@ input[type="checkbox"]:checked::after { content: ""; width: 6px; height: 11px; b
 <section class="view" id="v-new">
   <h2 class="big" id="newTitle">短跑分析</h2>
   <p class="lead">选择动作、运动员和一段慢动作视频。可搜中文、拼音或关键词。</p>
+  <button class="btn demo-replay" type="button" id="demoReplayBtn">示例动作 3D 演示</button>
+  <p class="lead" style="margin-top:6px">不用上传视频，也能先看 360° 骨架、机位切换、相位时间轴和代偿红标。示例里故意做了膝内扣和重心偏移，阈值需教练审核。</p>
   <div class="move-pick" id="movePick">
     <input type="search" id="moveSearch" placeholder="搜索动作：深蹲、rdl、gaofan…" autocomplete="off">
     <div class="move-filters">
@@ -1578,11 +1635,36 @@ input[type="checkbox"]:checked::after { content: ""; width: 6px; height: 11px; b
     <div class="left">
       <div class="board" id="board"></div>
       <div id="playerWrap" style="margin-top:14px">
-        <div class="stage">
-          <div class="framebox">
-            <video id="playVideo" playsinline muted preload="auto"></video>
-            <canvas class="ov" id="playOverlay"></canvas>
+        <div class="replay-modes" id="replayModes" role="group" aria-label="回放布局">
+          <button type="button" data-mode="split" aria-pressed="true">联动分屏</button>
+          <button type="button" data-mode="pip" aria-pressed="false">3D 主视角</button>
+          <button type="button" data-mode="video" aria-pressed="false">原片主视角</button>
+        </div>
+        <div class="replay-stage" id="replayStage" data-mode="split">
+          <div class="stage replay-pane replay-video">
+            <div class="framebox">
+              <video id="playVideo" playsinline muted preload="auto"></video>
+              <canvas id="playSynth" width="360" height="640"></canvas>
+              <canvas class="ov" id="playOverlay"></canvas>
+            </div>
           </div>
+          <div class="stage replay-pane replay-3d">
+            <canvas id="skel3d" width="640" height="360" aria-label="3D 骨架回放"></canvas>
+          </div>
+        </div>
+        <div class="cam-pills" id="camPills" role="group" aria-label="3D 机位">
+          <button type="button" data-cam="free" aria-pressed="false">自由</button>
+          <button type="button" data-cam="original" aria-pressed="true">原机位</button>
+          <button type="button" data-cam="front" aria-pressed="false">正面</button>
+          <button type="button" data-cam="side" aria-pressed="false">侧面</button>
+          <button type="button" data-cam="back" aria-pressed="false">背面</button>
+          <button type="button" data-cam="top" aria-pressed="false">俯视</button>
+        </div>
+        <div class="sym-chips" id="symChips"></div>
+        <div class="phase-tl" id="phaseTl">
+          <div class="trk" id="phaseTrk" role="slider" aria-label="相位时间轴" tabindex="0"></div>
+          <p class="phase-why" id="phaseWhy"></p>
+          <div class="phase-cap"><span>灰=离心　铜=底部　浅铜=向心　红点=框架/代偿</span><span>点按跳转</span></div>
         </div>
         <div class="ruler" id="playRuler">
           <div class="ticks"></div><div class="head" id="playHead"></div>
@@ -1594,8 +1676,10 @@ input[type="checkbox"]:checked::after { content: ""; width: 6px; height: 11px; b
           <button class="iconbtn" id="nextFrame" aria-label="下一帧"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
           <div class="speed" role="group" aria-label="播放速度">
             <button data-rate="0.125" aria-pressed="true">1/8</button>
-            <button data-rate="0.25" aria-pressed="false">1/4</button>
+            <button data-rate="0.25" aria-pressed="false">0.25×</button>
+            <button data-rate="0.5" aria-pressed="false">0.5×</button>
             <button data-rate="1" aria-pressed="false">1×</button>
+            <button data-rate="2" aria-pressed="false">2×</button>
           </div>
         </div>
         <div class="finfo"><span id="frameInfo"></span><span id="frameMs" class="n"></span></div>
@@ -1617,6 +1701,7 @@ input[type="checkbox"]:checked::after { content: ""; width: 6px; height: 11px; b
 
     <div class="right">
       <div id="resNotes"></div>
+      <div class="msg ok sym-sum" id="symSummary" hidden></div>
       <div id="checkBox"></div>
       <div id="cmpBox"></div>
       <h3 class="sec" style="margin-top:4px">全部指标</h3>
@@ -1692,6 +1777,7 @@ input[type="checkbox"]:checked::after { content: ""; width: 6px; height: 11px; b
 <script src="food.js"></script>
 <script src="moves.js"></script>
 <script src="lift.js"></script>
+<script src="replay3d.js"></script>
 <script src="app.js"></script>
 <script src="ui.js"></script>
 </body>
