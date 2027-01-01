@@ -78,7 +78,7 @@
   const S = {};                // 当前分析的状态
   window.__cmState = S;        // 便于排查问题
   // 实时动作捕捉的状态（放在前面：show() 离开页面时要用它关摄像头）
-  const LV = { drill: "squat", facing: "environment", voice: true, stream: null, running: false, session: null, smoother: null, raf: 0, vfc: 0,
+  const LV = { drill: "squat", kind: "test", facing: "environment", voice: true, stream: null, running: false, session: null, smoother: null, raf: 0, vfc: 0,
     t0: 0, n: 0, fpsT: 0, fpsN: 0, fps: 0, lastSpoken: "", lastSpokenT: 0, lastReps: 0, viewing: null };
   const LF = { exId: "", view: "", facing: "environment", voice: true, stream: null, running: false, session: null, raf: 0, vfc: 0,
     t0: 0, lastLm: null, lastKey: null, athleteId: null, fromFit: false, feel: "", result: null, compare: null, relay: null };
@@ -2359,7 +2359,7 @@
 
   async function openLive(drill) {
     if (!window.LIVE) return;
-    if (drill) LV.drill = drill;
+    if (drill) { LV.drill = drill; LV.kind = LIVE.DRILLS.some(d => d.id === drill) ? "test" : "lift"; }
     LV.viewing = null;
     renderLiveDrills();
     $("liveSummary").innerHTML = "";
@@ -2369,20 +2369,54 @@
     const last = localStorage.getItem("cm_lastAthlete"); if (last && athletes.some(a => a.id === last)) $("liveAthlete").value = last;
     show("live");
   }
+  const LIVE_QUICK = [
+    ["inclineDbBench", "上斜哑铃卧推"], ["dbBench", "哑铃卧推"], ["bench", "平板卧推"],
+    ["pulldown", "高位下拉"], ["row", "杠铃划船"], ["seatRow", "坐姿划船"],
+    ["squat", "杠铃深蹲"], ["deadlift", "传统硬拉"], ["lateral", "侧平举"], ["curl", "二头弯举"],
+  ];
+  function liveMoveName(id) {
+    const D = window.LIVE && LIVE.DRILLS.find(d => d.id === id);
+    if (D) return D.name;
+    const M = window.MOVES && MOVES.byId(id);
+    return (M && M.name) || id;
+  }
+  function pickLiveDrill(id) {
+    if (LV.running) return toast("先点“结束”再换动作");
+    LV.drill = id;
+    LV.kind = LIVE.DRILLS.some(d => d.id === id) ? "test" : "lift";
+    renderLiveDrills();
+    $("liveSummary").innerHTML = "";
+  }
   function renderLiveDrills() {
     const D = LIVE.DRILLS.find(d => d.id === LV.drill);
     const M = window.MOVES && MOVES.byId(LV.drill);
+    if ($("liveKind")) $("liveKind").querySelectorAll("button").forEach(b => {
+      b.setAttribute("aria-pressed", b.dataset.k === (LV.kind || "test"));
+      b.onclick = () => { if (LV.running) return toast("先点“结束”再换动作"); LV.kind = b.dataset.k; renderLiveDrills(); };
+    });
+    if ($("liveNow")) $("liveNow").textContent = "当前：" + liveMoveName(LV.drill);
+    $("liveDrills").hidden = (LV.kind || "test") !== "test";
     $("liveDrills").innerHTML = LIVE.DRILLS.map(d => `<button aria-pressed="${d.id === LV.drill}" data-d="${d.id}">${esc(d.name)}</button>`).join("");
-    $("liveDrills").querySelectorAll("button").forEach(b => b.onclick = () => { if (LV.running) return toast("先点“结束”再换动作"); LV.drill = b.dataset.d; renderLiveDrills(); $("liveSummary").innerHTML = ""; });
+    $("liveDrills").querySelectorAll("button").forEach(b => b.onclick = () => pickLiveDrill(b.dataset.d));
+    if ($("liveQuick")) {
+      $("liveQuick").hidden = (LV.kind || "test") !== "lift";
+      $("liveQuick").innerHTML = LIVE_QUICK.map(([id, name]) => `<button type="button" aria-pressed="${id === LV.drill}" data-id="${id}">${esc(name)}</button>`).join("");
+      $("liveQuick").querySelectorAll("button").forEach(b => b.onclick = () => pickLiveDrill(b.dataset.id));
+    }
     if (window.MOVES) renderLiveMoveList();
     if (D) {
       $("liveSetup").innerHTML = `<b>${D.view === "side" ? "侧面拍摄" : D.view === "front" ? "正面拍摄" : "侧面或正面"}</b>　${esc(D.setup)}`;
       $("liveUnit").textContent = D.unit;
     } else if (M) {
-      $("liveSetup").innerHTML = `<b>${esc(M.viewName)}</b>　${esc(M.guide)}`;
+      $("liveSetup").innerHTML = `<b>${esc(M.viewName)}</b>　${esc(M.guide || M.cue || "")}`;
+      if ($("liveGuide")) $("liveGuide").hidden = true;
       $("liveUnit").textContent = "次";
     }
-    if ($("liveGuide") && M) $("liveGuide").textContent = `${M.viewName}：${M.guide} ${M.relay}`;
+    if ($("liveGuide")) {
+      const guide = M ? `${M.relay || ""}`.trim() : "";
+      $("liveGuide").hidden = !guide;
+      $("liveGuide").textContent = guide;
+    }
     if (M) setCamFrame($("liveFrame"), M.view, M.viewName);
     else if (D) setCamFrame($("liveFrame"), D.view === "front" ? "front" : "side", D.view === "front" ? "正面" : "正侧面");
   }
@@ -2447,20 +2481,23 @@
     const sm = frame ? LV.smoother.push(frame, t) : null;
     LV.lastLm = sm;
     const st = LV.session.push(sm, t);
+    LV.fpsN++; if (now - LV.fpsT > 1000) { LV.fps = LV.fpsN * 1000 / (now - LV.fpsT); LV.fpsN = 0; LV.fpsT = now; $("liveFps").textContent = `识别 ${LV.fps.toFixed(0)} 帧/秒${LV.fps < 15 ? "（偏低：跳高、步频误差会变大）" : ""}`; }
     if (LV.liftMode) {
+      const lines = (st.hud && st.hud.length) ? st.hud : (window.LIFT && LIFT.hudLines ? LIFT.hudLines(st.cfg, st.feat) : []);
       $("liveReps").textContent = String(st.reps || 0);
-      $("liveMetric").textContent = (st.faults && st.faults.length ? st.faults[st.faults.length - 1].cue : "按推荐机位完成动作");
+      $("liveMetric").innerHTML = lines.map((row, i) => i === 0 ? `${esc(row[0])} <b>${esc(row[1])}</b>` : `${esc(row[0])} ${esc(row[1])}`).join("<br>");
+      const cue = (st.faults && st.faults.length ? st.faults[st.faults.length - 1].cue : "") || (st.phase === "hold" ? "保持准备姿势" : "");
+      const cueEl = $("liveCue"); cueEl.textContent = cue; cueEl.classList.toggle("on", !!cue);
+      $("liveWarn").textContent = !sm ? "没看到人\n请让动作相关部位进入画面" : (st.gate || "");
       (st.speak || []).forEach(txt => speak(txt));
       drawLive(cv, sm, { cue: "", features: {} });
       return;
     }
     drawLive(cv, sm, st);
-    // 帧率
-    LV.fpsN++; if (now - LV.fpsT > 1000) { LV.fps = LV.fpsN * 1000 / (now - LV.fpsT); LV.fpsN = 0; LV.fpsT = now; $("liveFps").textContent = `识别 ${LV.fps.toFixed(0)} 帧/秒${LV.fps < 15 ? "（偏低：跳高、步频误差会变大）" : ""}`; }
     // 界面
     $("liveReps").textContent = LV.drill === "balance" ? (st.holding ? st.holdS.toFixed(1) : (st.last ? st.last.hold.toFixed(1) : "0")) : st.reps;
     $("liveMetric").innerHTML = liveMetricHtml(st);
-    $("liveWarn").textContent = !sm ? "没看到人：请让全身进入画面" : st.viewMsg || (st.features && !Number.isFinite(st.features.knee) ? "看不清膝和脚踝：请退后一点，让全身入镜" : "");
+    $("liveWarn").textContent = !sm ? "没看到人\n请让全身进入画面" : st.viewMsg || (st.features && !Number.isFinite(st.features.knee) ? "看不清膝和脚踝\n请退后一点，让全身入镜" : "");
     const cueEl = $("liveCue"); cueEl.textContent = st.cue; cueEl.classList.toggle("on", !!st.cue);
     // 语音：新提示才说；每完成一次（没有提示时）报数
     if (st.cue && (st.cue !== LV.lastSpoken || now - LV.lastSpokenT > 4000)) { speak(st.cue); LV.lastSpoken = st.cue; LV.lastSpokenT = now; }
@@ -2558,6 +2595,7 @@
   async function openLiveSaved(rec) {
     await openLive(rec.drill);
     const D = LIVE.DRILLS.find(d => d.id === rec.drill);
+    if (!D) { await openLive(rec.drill); $("liveSummary").innerHTML = `<div class="msg"><b>${esc(liveMoveName(rec.drill))}</b><br>完成 ${(rec.summary && rec.summary.n) || (rec.reps && rec.reps.length) || 0} 次</div>`; return; }
     const S = Object.assign({ drill: rec.drill, name: D.name, reps: rec.reps || [], faults: rec.faults || [] }, rec.summary);
     renderLiveSummary(S, false);
     $("liveSummary").insertAdjacentHTML("beforeend", `<button class="btn" id="liveDel" style="width:100%;margin-top:10px">删除这条记录</button>`);
@@ -3611,7 +3649,8 @@
     drawLift(cv, sm);
     $("liftReps").textContent = String(st.reps || 0);
     $("liftPhase").textContent = liftPhaseText(st.phase);
-    $("liftMetric").textContent = st.stopHint ? "建议止步" : (st.faults && st.faults.length ? st.faults[st.faults.length - 1].cue : "");
+    const hud = (st.hud && st.hud.length) ? st.hud.map(row => `${row[0]} ${row[1]}`).join("　") : "";
+    $("liftMetric").textContent = st.stopHint ? "建议止步" : (st.faults && st.faults.length ? st.faults[st.faults.length - 1].cue : hud);
     (st.speak || []).forEach(liftSpeak);
     if (st.phase === "settle") finishLift(st);
   }
@@ -3833,12 +3872,12 @@
     if (!$("liveMoveList") || !window.MOVES) return;
     fillPatternSelect($("liveMovePattern"), true);
     const q = $("liveMoveSearch") ? $("liveMoveSearch").value : "";
-    const searching = !!(q || ($("liveMovePattern") && $("liveMovePattern").value));
+    const searching = !!(q || ($("liveMovePattern") && $("liveMovePattern").value) || (LV.kind === "lift"));
     $("liveMoveList").hidden = !searching;
     if (!searching) return;
     const list = MOVES.search(q, { pattern: $("liveMovePattern") && $("liveMovePattern").value });
-    $("liveMoveList").innerHTML = list.slice(0, 40).map(m => `<button type="button" data-id="${esc(m.id)}" aria-pressed="${m.id === LV.drill}"><b>${esc(m.name)}</b><small>${esc(m.patternName)}　${esc(m.viewName)}</small></button>`).join("");
-    $("liveMoveList").querySelectorAll("button[data-id]").forEach(b => b.onclick = () => { if (LV.running) return toast("先点“结束”再换动作"); LV.drill = b.dataset.id; renderLiveDrills(); $("liveSummary").innerHTML = ""; });
+    $("liveMoveList").innerHTML = list.slice(0, 60).map(m => `<button type="button" data-id="${esc(m.id)}" aria-pressed="${m.id === LV.drill}"><b>${esc(m.name)}</b><small>${esc(m.patternName)}　${esc(m.viewName)}</small></button>`).join("") || `<p class="lead" style="padding:12px">没有匹配的动作</p>`;
+    $("liveMoveList").querySelectorAll("button[data-id]").forEach(b => b.onclick = () => pickLiveDrill(b.dataset.id));
   }
   function renderMoveLayers() {
     if (!$("layerBox")) return;

@@ -13,7 +13,7 @@
   // ---------------- 阈值（经验值，改这里即可） ----------------
   const TH = {
     minVis: 0.5,                 // 关键点可见度低于此值视为看不到
-    body: { legTorso: [0.9, 2.6], thighShank: [0.35, 2.2], maxTrunk: 80, lockFrames: 6 },   // 人体比例的合理范围（2D 投影，放得较宽）；躯干不超过 80°（这些动作都是站立完成）；连续 6 帧合理才“锁定”
+    body: { legTorso: [0.9, 2.6], thighShank: [0.35, 2.2], maxTrunk: 80, lockFrames: 6, lockFramesUpper: 4, armTorso: [0.15, 3.2], upperFore: [0.15, 4.0] },   // 人体比例的合理范围（2D 投影，放得较宽）；站立体测躯干不超过 80°；站立连续 6 帧、上肢/躺姿连续 4 帧合理才“锁定”
     sideMaxShoulderRatio: 0.35,  // 侧面拍摄：两肩水平距离 / 躯干长度应小于此值
     frontMinShoulderRatio: 0.45, // 正面拍摄：应大于此值
     squat: { downKnee: 120, upKnee: 155, shallowKnee: 100, leanOverShin: 20, heelLift: 0.035, hipFirst: 12, valgus: 0.12, minRepS: 0.6, maxRepS: 8 },
@@ -63,8 +63,44 @@
     return ((k[0] - lineX) * inward) / hipW;
   }
 
+  const STAND_DRILLS = new Set(["squat", "squatFront", "cmj", "highknee", "balance"]);
+  function gateMode(drillId) {
+    if (!drillId || STAND_DRILLS.has(drillId)) return "stand";
+    return "upper";
+  }
+  function lockNeed(mode) { return mode === "stand" ? TH.body.lockFrames : TH.body.lockFramesUpper; }
+
+  // 躺姿 / 大角度倾斜：躯干接近水平，或脚踝没有明显低于髋（卧推、臀推时脚常在髋附近）
+  function looksReclined(f, s) {
+    const P = n => f[K[s + n]];
+    if (!(ok(f, K[s + "s"]) && ok(f, K[s + "h"]))) return false;
+    const trunk = Math.abs(tilt(P("h"), P("s")));
+    if (trunk >= TH.body.maxTrunk) return true;
+    const feet = ["la", "ra"].filter(n => ok(f, K[n])).map(n => f[K[n]][1]);
+    if (!feet.length) return trunk >= 55;
+    const thigh = ok(f, K[s + "k"]) ? dist(P("h"), P("k")) : 0, shank = ok(f, K[s + "k"]) && ok(f, K[s + "a"]) ? dist(P("k"), P("a")) : 0;
+    const span = thigh + shank;
+    if (span > 8 && Math.max(...feet) <= P("h")[1] + 0.35 * span) return true;
+    return false;
+  }
+
+  // 上肢链：肩、肘、腕、髋可见，上臂 / 前臂 / 躯干比例合理。卧推、坐姿、俯身时不要求脚踝在髋下方，也不要求躯干 < 80°
+  function plausibleUpper(f, s) {
+    const sideOk = x => ["s", "e", "w", "h"].every(n => ok(f, K[x + n]));
+    const use = sideOk(s) ? s : (sideOk(s === "l" ? "r" : "l") ? (s === "l" ? "r" : "l") : null);
+    if (!use) return false;
+    const P = n => f[K[use + n]];
+    const torso = dist(P("s"), P("h")), upper = dist(P("s"), P("e")), fore = dist(P("e"), P("w"));
+    if (!(torso > 8 && upper > 2 && fore > 2)) return false;
+    const armTorso = (upper + fore) / torso, uf = upper / fore;
+    return armTorso > TH.body.armTorso[0] && armTorso < TH.body.armTorso[1] && uf > TH.body.upperFore[0] && uf < TH.body.upperFore[1];
+  }
+
   // 人体比例合理性：只露出上半身时，识别程序会把腿“猜”进画面，可见度还不低；比例不对的帧不参与计算
-  function plausible(f, s, F) {
+  // mode = stand：站立体测，脚要在髋下方、躯干 < 80°。mode = upper：上肢 / 躺姿 / 坐姿 / 俯身，只查上肢链
+  function plausible(f, s, F, mode) {
+    const m = mode || "stand";
+    if (m !== "stand") return plausibleUpper(f, s);
     const P = n => f[K[s + n]];
     if (!["s", "h", "k", "a"].every(n => ok(f, K[s + n]))) return false;
     const torso = dist(P("s"), P("h")), thigh = dist(P("h"), P("k")), shank = dist(P("k"), P("a"));
@@ -76,15 +112,24 @@
     return trunk < TH.body.maxTrunk && legTorso > TH.body.legTorso[0] && legTorso < TH.body.legTorso[1] && ts > TH.body.thighShank[0] && ts < TH.body.thighShank[1] && feetBelow;
   }
 
-  // 一帧的全部特征
-  function features(f) {
+  function unreliableMsg(f, s, mode) {
+    if ((mode || "stand") === "stand" && looksReclined(f, s)) return "检测到躺姿或倾斜姿势\n若在做卧推等举铁，请切换对应动作";
+    if ((mode || "stand") !== "stand") return "上半身关键点看不清\n肩、肘、腕、髋要入镜";
+    return "全身没有完整入镜\n（或姿势识别不可靠），这一帧不计算";
+  }
+
+  // 一帧的全部特征。opts.mode / opts.drill 决定用站立门槛还是上肢门槛
+  function features(f, opts) {
     if (!f) return null;
+    const mode = (opts && opts.mode) || gateMode(opts && opts.drill);
     const s = pickSide(f), P = n => f[K[s + n]];
     const has = (...n) => n.every(x => ok(f, K[s + x]));
     const legLen = has("h", "k", "a") ? dist(P("h"), P("k")) + dist(P("k"), P("a")) : NaN;
     const out = { side: s, legLen, view: viewRatio(f) };
     out.knee = has("h", "k", "a") ? angle(P("h"), P("k"), P("a")) : NaN;
     out.hip = has("s", "h", "k") ? angle(P("s"), P("h"), P("k")) : NaN;
+    out.elbow = has("s", "e", "w") ? angle(P("s"), P("e"), P("w")) : NaN;
+    out.shoulder = has("h", "s", "e") ? angle(P("h"), P("s"), P("e")) : NaN;
     out.trunk = has("s", "h") ? Math.abs(tilt(P("h"), P("s"))) : NaN;               // 躯干前倾（与竖直夹角）
     out.trunkSigned = has("s", "h") ? tilt(P("h"), P("s")) : NaN;
     out.shin = has("k", "a") ? Math.abs(tilt(P("a"), P("k"))) : NaN;                  // 小腿前倾
@@ -111,7 +156,9 @@
     out.pelvis = ok(f, K.lh) && ok(f, K.rh) ? Math.atan2(f[K.rh][1] - f[K.lh][1], Math.abs(f[K.rh][0] - f[K.lh][0]) || 1e-9) * DEG : NaN;
     out.hipX = ok(f, K.lh) && ok(f, K.rh) ? (f[K.lh][0] + f[K.rh][0]) / 2 : NaN;
     out.hipW = ok(f, K.lh) && ok(f, K.rh) ? Math.abs(f[K.lh][0] - f[K.rh][0]) : NaN;
-    out.reliable = plausible(f, s, out);
+    out.mode = mode;
+    out.reliable = plausible(f, s, out, mode);
+    out.reclined = looksReclined(f, s);
     return out;
   }
 
@@ -355,11 +402,12 @@
       push(f, t) {
         frames++;
         if (!f) return this.status(t);
-        const F = features(f);
+        const F = features(f, { drill: D.id, mode: "stand" });
+        const needLock = lockNeed("stand");
         // 锁定：连续 lockFrames 帧都合理才开始计算；只露出半身时识别程序猜的骨架时好时坏，锁不住
         if (!F.reliable || t - lockT > 0.3) lockN = 0;
         if (F.reliable) { lockN++; lockT = t; }
-        if (lockN < TH.body.lockFrames) { const st = this.status(t); st.viewMsg = F.reliable ? "正在锁定人体…" : "全身没有完整入镜（或姿势识别不可靠），这一帧不计算"; return st; }
+        if (lockN < needLock) { const st = this.status(t); st.viewMsg = F.reliable ? "正在锁定人体…" : unreliableMsg(f, F.side, "stand"); return st; }
         seen++;
         if (D.view !== "any") { const v = viewCheck(f, D.view); if (v.ok != null) { viewN++; if (!v.ok) viewBad++; } F.viewMsg = v.msg; }
         if (ok(f, K.nose) && ok(f, K.ls) && ok(f, K.rs)) F.noseDx = f[K.nose][0] - (f[K.ls][0] + f[K.rs][0]) / 2;
@@ -432,12 +480,12 @@
     "角度来自 2D 画面：相机要垂直于动作平面（侧面动作拍正侧面），偏 30° 左右角度就会明显失真。界面会自动检查视角并提示。",
     "纵跳高度用腾空时间法（h = g·t²/8），起跳和落地时刻由空中轨迹的抛物线拟合得到：合成测试 30 帧/秒误差约 1 厘米，真实场景受关键点抖动影响会更大，建议同一条件下多跳几次看平均。",
     "短跑触地时间这种毫秒级指标实时测不准（30 帧每帧 0.033 秒），仍要用 240 帧慢动作视频分析。",
-    "只露出半身时，识别程序会“猜”出看不见的腿，而且可见度不低：系统用人体比例、躯干角度和“连续 6 帧合理才锁定”来过滤，但不能保证完全排除，请让全身入镜。",
+    "只露出半身时，识别程序会“猜”出看不见的腿，而且可见度不低：站立体测用人体比例、躯干角度和“连续 6 帧合理才锁定”来过滤。卧推、坐姿、俯身等举铁动作改查肩肘腕髋，不要求脚在髋下方。但不能保证完全排除，请让动作相关部位入镜。",
     "关键点会抖动：用 One-Euro 滤波去抖，代价是快速动作有 1–2 帧延迟；次数计数用滞回阈值，防止抖动误计。",
     "阈值是经验模板，不同身材（腿长、躯干长）的“标准动作”不一样，请教练校准，提示只作参考。",
     "一次最多给一条提示，避免信息过多干扰动作；训练结束看汇总再复盘。",
   ];
 
-  const API = { K, TH, angle, tilt, features, viewRatio, viewCheck, valgus, OneEuro, Smoother, RepCounter, DRILLS, Session, jumpError, LABELS, LIMITS };
+  const API = { K, TH, angle, tilt, features, viewRatio, viewCheck, valgus, plausible, plausibleUpper, looksReclined, unreliableMsg, gateMode, lockNeed, OneEuro, Smoother, RepCounter, DRILLS, Session, jumpError, LABELS, LIMITS };
   if (typeof module !== "undefined" && module.exports) module.exports = API; else root.LIVE = API;
 })(typeof window !== "undefined" ? window : globalThis);

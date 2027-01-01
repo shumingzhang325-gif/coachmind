@@ -140,7 +140,31 @@
     { id: "squatFront", name: "深蹲·正面", pattern: "squat", muscles: "股四头、臀、膝稳定", equip: "徒手",
       keys: ["深蹲正面", "膝内扣"], engine: "general", bar: false,
       cue: "正对运动员，看膝盖是否内扣。", phases: ["站立", "下蹲", "站起"] },
+    { id: "inclineDbBench", name: "上斜哑铃卧推", pattern: "hpush", muscles: "上胸、三角肌前束、肱三头肌", equip: "哑铃、卧推凳",
+      keys: ["上斜哑铃卧推", "上斜哑铃", "incline dumbbell bench", "shangxie"], engine: "general", bar: false,
+      cue: "凳面约 30°，正侧面拍摄。肩胛贴凳，肘约 45–70°。二型肩峰不要把肘外展成一条直线。脚被凳挡住也可以。",
+      phases: ["下放", "推起", "接近锁定"],
+      view: "side", view2: "front", viewName: "正侧面", view2Name: "正面",
+      guide: "正侧面，手机约在肩高。肩、肘、腕和髋入镜即可，小腿被凳挡住不影响计数。",
+      relay: "侧面看完后，建议补拍正面，检查左右是否一起推、肘是否外展过大。" },
   ];
+  const KEY_EXTRA = {
+    bench: ["平板卧推", "杠铃卧推", "卧推"],
+    dbBench: ["平板哑铃卧推", "哑铃卧推", "平板卧推", "卧推"],
+    inclineBench: ["上斜卧推", "上斜杠铃卧推"],
+    inclineDbPress: ["微上斜", "上斜推举"],
+    pulldown: ["高位下拉", "下拉"],
+    row: ["杠铃划船", "划船", "俯身划船"],
+    seatRow: ["坐姿划船", "划船"],
+    dbRow: ["哑铃划船", "划船"],
+    deadlift: ["硬拉", "传统硬拉"],
+    lateral: ["侧平举", "哑铃侧平举"],
+    curl: ["二头弯举", "哑铃弯举", "弯举"],
+    bbCurl: ["二头弯举", "杠铃弯举"],
+    pushdown: ["臂屈伸", "绳索下压"],
+    dbExt: ["臂屈伸", "哑铃臂屈伸"],
+    squat: ["深蹲", "杠铃深蹲"],
+  };
 
   const BAR_IDS = new Set(["squat", "frontSquat", "rdl", "deadlift", "sumo", "trapBar", "rackPull", "ohp", "bench", "closeBench", "inclineBench", "row", "hipThrust"]);
 
@@ -154,7 +178,7 @@
     return {
       id: ex.id, name: ex.name, pattern, patternName: PATTERNS[pattern].name,
       muscles: ex.muscles || "", equip: Array.isArray(ex.equip) ? ex.equip.join("、") : (ex.equip || ""),
-      keys: [ex.name, ex.id, pinyinOf(ex.name), initialsOf(ex.name)].concat(ex.muscles ? ex.muscles.split(/[、，,]/) : []),
+      keys: [ex.name, ex.id, pinyinOf(ex.name), initialsOf(ex.name)].concat(ex.muscles ? ex.muscles.split(/[、，,]/) : []).concat(KEY_EXTRA[ex.id] || []),
       engine: BAR_IDS.has(ex.id) && (ex.id === "rdl" || /dead|rack|squat|ohp/.test(ex.id)) ? "general" : "general",
       bar: BAR_IDS.has(ex.id) || pattern === "olympic" || pattern === "hinge" || pattern === "squat",
       cue: ex.cue || "", phases: pattern === "hinge" ? ["站立", "髋后折", "还原"] : pattern === "squat" ? ["站立", "下蹲", "站起"] : ["准备", "完成"],

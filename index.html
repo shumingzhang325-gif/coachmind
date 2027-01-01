@@ -660,11 +660,11 @@ header.bar .ttl { letter-spacing: 0.2em; }
 .live-hud { position: absolute; left: 12px; top: 12px; right: 12px; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; }
 .live-count b { font-family: var(--num); font-size: 64px; line-height: 0.9; color: var(--ivory); text-shadow: 0 2px 16px rgba(0,0,0,0.6); }
 .live-count span { margin-left: 6px; font-size: 14px; letter-spacing: 0.2em; color: rgba(242,237,228,0.75); }
-.live-metric { text-align: right; font-size: 13px; line-height: 1.6; color: rgba(242,237,228,0.85); text-shadow: 0 1px 8px rgba(0,0,0,0.7); font-variant-numeric: tabular-nums; }
+.live-metric { text-align: right; font-size: 12px; line-height: 1.45; color: rgba(242,237,228,0.85); text-shadow: 0 1px 8px rgba(0,0,0,0.7); font-variant-numeric: tabular-nums; max-width: 52%; min-width: 7.5em; }
 .live-metric b { font-family: var(--num); font-size: 22px; color: var(--ivory); font-weight: 400; }
 .live-cue { position: absolute; left: 12px; right: 12px; bottom: 14px; text-align: center; font-family: var(--serif); font-size: clamp(18px, 5vw, 26px); letter-spacing: 0.12em; color: #0A0A0B; background: rgba(242,237,228,0.92); padding: 10px 12px; opacity: 0; transform: translateY(8px); transition: opacity .25s ease, transform .25s ease; }
 .live-cue.on { opacity: 1; transform: none; }
-.live-warn { position: absolute; left: 12px; right: 12px; top: 96px; text-align: center; font-size: 13px; letter-spacing: 0.06em; color: #F2D9A0; text-shadow: 0 1px 8px rgba(0,0,0,0.8); }
+.live-warn { position: absolute; left: 10%; right: 10%; top: 86px; text-align: center; font-size: 12px; letter-spacing: 0; line-height: 1.45; color: #F2D9A0; text-shadow: 0 1px 8px rgba(0,0,0,0.8); white-space: pre-line; padding: 6px 10px; border-radius: 10px; background: rgba(17,17,17,0.48); }
 .live-idle { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; font-size: 14px; letter-spacing: 0.12em; color: rgba(242,237,228,0.6); }
 .live-ctrl { display: flex; gap: 8px; margin-top: 12px; }
 .live-ctrl .btn { flex: 1; min-height: 46px; white-space: nowrap; padding: 0 6px; font-size: 14px; letter-spacing: 0.08em; }
@@ -1158,8 +1158,11 @@ details.kb-p[open] { border-color: rgba(184,83,47,0.35); }
 .livestage, .lift-stage, .stage { border: 1px solid rgba(17,17,17,0.18); }
 .live-count b, .live-metric, .live-metric b, .lift-hud, .lift-hud b, .lift-idle, .live-idle { color: #F5F2EB; }
 .live-cue, .lift-phase { background: rgba(245,242,235,0.94); color: #111111; }
-.live-warn { color: #E7A183; }
+.live-warn { color: #E7A183; letter-spacing: 0; }
 .cam-frame { border-color: rgba(231,161,131,0.7); }
+.live-now { margin: 0 0 6px; font-size: 15px; color: #111111; }
+.live-quick { flex-wrap: wrap; overflow: visible; }
+.live-quick button { font-size: 13px; padding: 0 12px; }
 .cam-frame::after { color: #F5F2EB; }
 
 /* 开屏：黑金改成黑曜石 + 暖纸过渡 */
@@ -1523,11 +1526,17 @@ input[type="checkbox"]:checked::after { content: ""; width: 6px; height: 11px; b
 <!-- 实时动作捕捉 -->
 <section class="view" id="v-live">
   <div class="move-pick" id="liveMovePick">
-    <input type="search" id="liveMoveSearch" placeholder="搜索实时动作：中文 / 拼音 / 关键词" autocomplete="off">
+    <p class="live-now" id="liveNow">当前：深蹲</p>
+    <div class="chips" id="liveKind">
+      <button type="button" data-k="test" aria-pressed="true">体测</button>
+      <button type="button" data-k="lift" aria-pressed="false">举铁</button>
+    </div>
+    <input type="search" id="liveMoveSearch" placeholder="搜索：上斜哑铃卧推 / 高位下拉 / 划船" autocomplete="off">
     <div class="move-filters">
       <select id="liveMovePattern" aria-label="实时动作类型"><option value="">全部类型</option></select>
     </div>
     <div class="chips" id="liveDrills"></div>
+    <div class="chips live-quick" id="liveQuick"></div>
     <div class="move-list" id="liveMoveList" hidden></div>
   </div>
   <p class="lead live-setup" id="liveSetup"></p>

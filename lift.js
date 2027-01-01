@@ -206,8 +206,9 @@
     dbRear: { primaryView: "back", secondaryView: "side45" },
     bench: { primaryView: "side45", secondaryView: "front" },
     closeBench: { primaryView: "side45", secondaryView: "front" },
-    inclineBench: { primaryView: "side45", secondaryView: "front" },
-    dbBench: { primaryView: "side45", secondaryView: "front" },
+    inclineBench: { primaryView: "side", secondaryView: "front" },
+    inclineDbBench: { primaryView: "side", secondaryView: "front", voice: { flare: "肘收到约 45–70°，二型肩峰不要外展成一条直线", shrug: "肩胛贴凳再推" } },
+    dbBench: { primaryView: "side", secondaryView: "front" },
     machineChest: { primaryView: "side45", secondaryView: "front" },
     cableFly: { primaryView: "front", secondaryView: "side45", signal: "wristX", downIsLow: false },
     pecDeck: { primaryView: "front", secondaryView: "side45", signal: "wristX", downIsLow: false },
@@ -369,6 +370,13 @@
     const elbL = ok(lm, K.ls) && ok(lm, K.le) && ok(lm, K.lw) ? ang(shL, lm[K.le], lm[K.lw]) : NaN;
     const elbR = ok(lm, K.rs) && ok(lm, K.re) && ok(lm, K.rw) ? ang(shR, lm[K.re], lm[K.rw]) : NaN;
     const hipAng = sh && hp && ok(lm, s === "l" ? K.lk : K.rk) ? ang(sh, hp, lm[s === "l" ? K.lk : K.rk]) : NaN;
+    const shoulderAt = side => {
+      const shI = side === "l" ? K.ls : K.rs, elI = side === "l" ? K.le : K.re, hpI = side === "l" ? K.lh : K.rh;
+      const hipP = ok(lm, hpI) ? lm[hpI] : hp;
+      if (!(ok(lm, shI) && ok(lm, elI) && hipP)) return NaN;
+      return ang(hipP, lm[shI], lm[elI]);
+    };
+    const shoulder = isF(shoulderAt(s)) ? shoulderAt(s) : shoulderAt(s === "l" ? "r" : "l");
     const wrY = ok(lm, K.lw) && ok(lm, K.rw) ? (lm[K.lw][1] + lm[K.rw][1]) / 2 : (ok(lm, K.lw) ? lm[K.lw][1] : (ok(lm, K.rw) ? lm[K.rw][1] : NaN));
     const wrX = ok(lm, K.lw) && ok(lm, K.rw) ? Math.abs(lm[K.lw][0] - lm[K.rw][0]) : NaN;
     const anY = ok(lm, K.la) && ok(lm, K.ra) ? (lm[K.la][1] + lm[K.ra][1]) / 2 : NaN;
@@ -382,17 +390,49 @@
     const elbowSpan = ok(lm, K.le) && ok(lm, K.re) && sh ? Math.abs(lm[K.le][0] - lm[K.re][0]) / Math.max(8, dist(shL, shR) || 1) : NaN;
     const ys = lm.filter(p => p && isF(p[1])).map(p => p[1]);
     const xs = lm.filter(p => p && isF(p[0])).map(p => p[0]);
-    return {
+    const out = {
       visN, torso, shoulderEar, shoulderEarRel: isF(shoulderEar) && isF(torso) && torso > 4 ? shoulderEar / torso : NaN,
       knee: isF(kneeL) && isF(kneeR) ? (kneeL + kneeR) / 2 : (isF(kneeL) ? kneeL : kneeR),
       kneeL, kneeR, elbow: isF(elbL) && isF(elbR) ? (elbL + elbR) / 2 : (isF(elbL) ? elbL : elbR),
-      elbowL: elbL, elbowR: elbR, hipAng, trunk: sh && hp ? Math.abs(fromVertical(hp, sh)) : NaN,
+      elbowL: elbL, elbowR: elbR, shoulder, hipAng, trunk: sh && hp ? Math.abs(fromVertical(hp, sh)) : NaN,
       wristY: wrY, wristX: wrX, ankleY: anY, shoulderY: shY, hipY: hp ? hp[1] : NaN, hipX: hp ? hp[0] : NaN,
       kneeTrack: kneeIn, elbowTrack: elbowSpan,
       height: ys.length ? Math.max(...ys) - Math.min(...ys) : 0,
       width: xs.length ? Math.max(...xs) - Math.min(...xs) : 0,
       complete: visN >= 5 && isF(torso) && torso > 8,
+      upperOk: upperChainOk(lm),
     };
+    const leg = standLegOk(lm, out);
+    out.standOk = leg.ok;
+    out.feetBelow = leg.feetBelow;
+    out.reclined = !!(isF(out.trunk) && out.trunk >= 80) || (leg.haveFeet && !leg.feetBelow && isF(out.trunk) && out.trunk >= 55);
+    return out;
+  }
+  function sideChain(lm, side) {
+    const ids = side === "l" ? [K.ls, K.le, K.lw, K.lh] : [K.rs, K.re, K.rw, K.rh];
+    if (!ids.every(i => ok(lm, i))) return false;
+    const torso = dist(lm[ids[0]], lm[ids[3]]), upper = dist(lm[ids[0]], lm[ids[1]]), fore = dist(lm[ids[1]], lm[ids[2]]);
+    if (!(torso > 8 && upper > 2 && fore > 2)) return false;
+    const arm = (upper + fore) / torso, uf = upper / fore;
+    return arm > 0.15 && arm < 3.2 && uf > 0.15 && uf < 4.0;
+  }
+  function upperChainOk(lm) {
+    return sideChain(lm, "l") || sideChain(lm, "r");
+  }
+  function standLegOk(lm, feat) {
+    const legSide = side => {
+      const h = side === "l" ? K.lh : K.rh, k = side === "l" ? K.lk : K.rk, a = side === "l" ? K.la : K.ra;
+      if (!(ok(lm, h) && ok(lm, k) && ok(lm, a))) return null;
+      const thigh = dist(lm[h], lm[k]), shank = dist(lm[k], lm[a]);
+      if (!(thigh > 4 && shank > 4)) return null;
+      return { hipY: lm[h][1], span: thigh + shank, ankleY: lm[a][1] };
+    };
+    const L = legSide("l"), R = legSide("r"), use = L || R;
+    if (!use || !feat || (!feat.upperOk && !(isF(feat.torso) && feat.torso > 8))) return { ok: false, feetBelow: false, haveFeet: !!(L || R) };
+    const ankles = [L, R].filter(Boolean).map(x => x.ankleY);
+    const feetBelow = ankles.length && Math.max(...ankles) > use.hipY + 0.35 * use.span;
+    const trunkOk = !isF(feat.trunk) || feat.trunk < 80;
+    return { ok: !!(feetBelow && trunkOk && feat.complete), feetBelow: !!feetBelow, haveFeet: true };
   }
   function signalValue(feat, cfg) {
     if (!feat) return NaN;
@@ -406,11 +446,44 @@
     if (k === "shoulderY") return feat.shoulderY;
     return feat.hipY;
   }
-  function inFrame(feat) {
-    return !!(feat && feat.complete && feat.height > 40);
+  const RECLINE_IDS = new Set(["bench", "closeBench", "inclineBench", "dbBench", "inclineDbBench", "inclineDbPress", "machineChest", "cableFly", "pecDeck", "pushup", "pikePush", "dip", "benchDip", "hipThrust", "gluteBridge", "lyingCurl", "crunch", "dbRear"]);
+  const SEATED_IDS = new Set(["pulldown", "widePulldown", "closePulldown", "oneArmPulldown", "bandPulldown", "seatRow", "machineRow", "legpress", "hackSquat", "legExt", "seatCurl", "machineShoulder"]);
+  const BENT_IDS = new Set(["row", "dbRow", "tBarRow", "cableRow", "bandRow", "facePull", "bandFace", "straightArm"]);
+  function postureOf(cfg) {
+    if (!cfg) return "stand";
+    const id = cfg.id || "";
+    if (RECLINE_IDS.has(id)) return "recline";
+    if (SEATED_IDS.has(id)) return "seated";
+    if (BENT_IDS.has(id)) return "bent";
+    const p = cfg.pattern;
+    if (p === "hpush" || p === "hpress" || p === "hpull" || p === "vpull" || p === "core" || p === "iso") return "upper";
+    if ((p === "vpush" || p === "vpress") && /lateral/i.test(id)) return "upper";
+    return "stand";
+  }
+  function inFrame(feat, cfg) {
+    if (!feat || !(feat.height > 20)) return false;
+    if (postureOf(cfg) === "stand") return !!(feat.standOk && feat.height > 40);
+    return !!feat.upperOk;
+  }
+  function gateMsg(feat, cfg) {
+    if (!feat) return "没看到人：请让动作相关部位进入画面";
+    if (inFrame(feat, cfg)) return "";
+    if (postureOf(cfg) === "stand" && feat.reclined) return "检测到躺姿或倾斜姿势\n若在做卧推等举铁，请切换对应动作";
+    if (postureOf(cfg) !== "stand") return "上半身关键点看不清\n肩、肘、腕、髋要入镜";
+    return "全身没有完整入镜\n（或姿势识别不可靠），这一帧不计算";
+  }
+  function hudLines(cfg, feat) {
+    const deg = v => (isF(v) ? Math.round(v) + "°" : "–°");
+    const p = cfg && cfg.pattern;
+    const pose = postureOf(cfg);
+    if (pose === "stand" && (!p || p === "squat" || p === "unilateral" || p === "hinge" || p === "olympic" || p === "run" || p === "jump" || p === "sprint_jump")) {
+      return [["膝角", deg(feat && feat.knee)], ["躯干", deg(feat && feat.trunk)], ["髋角", deg(feat && feat.hipAng)]];
+    }
+    return [["肘角", deg(feat && feat.elbow)], ["肩角", deg(feat && feat.shoulder)], ["躯干", deg(feat && feat.trunk)]];
   }
   function readyPose(cfg, feat, base) {
-    if (!inFrame(feat)) return false;
+    if (!inFrame(feat, cfg)) return false;
+    if (postureOf(cfg) !== "stand") return true;
     if (cfg.pattern === "vpull") return isF(feat.wristY) && isF(feat.shoulderY) ? feat.wristY < feat.shoulderY + 30 : feat.complete;
     if (cfg.pattern === "squat") return !isF(feat.knee) || feat.knee > 145;
     if (cfg.pattern === "hinge") return !isF(feat.trunk) || feat.trunk < 28;
@@ -499,7 +572,7 @@
     let stopAt = null, stopHint = false;
     const faultLog = [];
     const speakQ = [];
-    let minStab = 100, minSym = 100, rom = 0, sigLo = Infinity, sigHi = -Infinity;
+    let minStab = 100, minSym = 100, rom = 0, sigLo = Infinity, sigHi = -Infinity, lastGate = "";
     const say = (text, kind) => {
       const got = gate.trySay(text, kind);
       if (got) speakQ.push(got);
@@ -511,7 +584,7 @@
         stability: clamp(r0((minStab + (lastFeat ? stabilityOf(lastFeat, base) : minStab)) / 2), 0, 100),
         symmetry: minSym, rom: isF(rom) ? r1(rom) : 0,
         faults: faultLog.slice(), speak: speakQ.splice(0, speakQ.length),
-        cueCount: gate.cueCount(), cfg,
+        cueCount: gate.cueCount(), cfg, feat: lastFeat, hud: hudLines(cfg, lastFeat), gate: lastGate, posture: postureOf(cfg),
       };
     }
     function settle() {
@@ -526,7 +599,8 @@
         const dt = Math.max(0.001, now - lastT); lastT = now;
         const feat = features(lm);
         lastFeat = feat;
-        const present = inFrame(feat);
+        const present = inFrame(feat, cfg);
+        lastGate = present ? "" : gateMsg(feat, cfg);
         if (phase === "settle") return snapshot();
         if (phase === "wait" || phase === "hold") {
           if (!present || !readyPose(cfg, feat, base)) {
@@ -686,7 +760,7 @@
   const API = {
     PATTERNS, OVERRIDES, TH, VIEW_NAME, STORE_KEY,
     configOf, coverage, liftIds, sportConfigs, patternIdOf, viewName,
-    features, faultsOf, readyPose, inFrame, stabilityOf, symmetryOf,
+    features, faultsOf, readyPose, inFrame, postureOf, gateMsg, hudLines, stabilityOf, symmetryOf,
     Session, VoiceGate, relayOf, compareSets, cardSpec,
     loadStore, saveStore, rememberSet, setsOf, emptyStore,
     ymd, parseYmd,
