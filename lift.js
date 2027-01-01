@@ -48,6 +48,32 @@
     return Math.atan2(upper[0] - lower[0], lower[1] - upper[1]) * DEG;
   }
   function viewName(v) { return VIEW_NAME[v] || v || ""; }
+  const VIEW_BADGE = { front: "已按正面视角分析", side: "已按侧面视角分析", back: "已按背面视角分析", oblique: "已按斜向视角分析", side45: "已按侧面 45° 视角分析" };
+  function viewRatio(lm) {
+    if (!(ok(lm, K.ls) && ok(lm, K.rs) && ok(lm, K.lh) && ok(lm, K.rh))) return NaN;
+    const torso = dist(mid(lm[K.ls], lm[K.rs]), mid(lm[K.lh], lm[K.rh]));
+    return torso ? Math.abs(lm[K.ls][0] - lm[K.rs][0]) / torso : NaN;
+  }
+  function classifyView(ratio) {
+    if (!isF(ratio)) return "";
+    if (ratio >= 0.45) return "front";
+    if (ratio <= 0.35) return "side";
+    return "oblique";
+  }
+  function detectView(framesOrRatios) {
+    const ratios = [];
+    (framesOrRatios || []).forEach(x => {
+      if (typeof x === "number") { if (isF(x)) ratios.push(x); return; }
+      const r = x && (isF(x.viewRatio) ? x.viewRatio : viewRatio(x.lm || x));
+      if (isF(r)) ratios.push(r);
+    });
+    if (!ratios.length) return { view: "", ratio: NaN, n: 0, badge: "" };
+    const sorted = ratios.slice().sort((a, b) => a - b);
+    const midR = sorted[Math.floor(sorted.length / 2)];
+    const view = classifyView(midR);
+    return { view, ratio: r1(midR * 100) / 100, n: ratios.length, badge: VIEW_BADGE[view] || "" };
+  }
+  function copyLm(lm) { return lm ? lm.map(p => (p ? p.slice() : p)) : null; }
 
   // ---------------- 7 大举铁模式基类 + 跑步 / 立定跳远 ----------------
   const PATTERNS = {
@@ -401,6 +427,13 @@
       width: xs.length ? Math.max(...xs) - Math.min(...xs) : 0,
       complete: visN >= 5 && isF(torso) && torso > 8,
       upperOk: upperChainOk(lm),
+      wristYL: ok(lm, K.lw) ? lm[K.lw][1] : NaN,
+      wristYR: ok(lm, K.rw) ? lm[K.rw][1] : NaN,
+      elbowYL: ok(lm, K.le) ? lm[K.le][1] : NaN,
+      elbowYR: ok(lm, K.re) ? lm[K.re][1] : NaN,
+      shYL: ok(lm, K.ls) ? lm[K.ls][1] : NaN,
+      shYR: ok(lm, K.rs) ? lm[K.rs][1] : NaN,
+      viewRatio: (ok(lm, K.ls) && ok(lm, K.rs) && isF(torso) && torso > 4) ? Math.abs(lm[K.ls][0] - lm[K.rs][0]) / torso : NaN,
     };
     const leg = standLegOk(lm, out);
     out.standOk = leg.ok;
@@ -505,6 +538,12 @@
     if (isF(feat.elbowL) && isF(feat.elbowR) && Math.abs(feat.elbowL - feat.elbowR) > 18) {
       hits.push({ key: "asym", cue: cfg.voice.asym || "两边一起做" });
     }
+    if (isF(feat.wristYL) && isF(feat.wristYR) && isF(feat.torso) && feat.torso > 8 && Math.abs(feat.wristYL - feat.wristYR) / feat.torso > 0.10) {
+      hits.push({ key: "asym", cue: cfg.voice.asym || "两边一起做" });
+    }
+    if (isF(feat.shYL) && isF(feat.shYR) && isF(feat.torso) && feat.torso > 8 && Math.abs(feat.shYL - feat.shYR) / feat.torso > 0.06) {
+      hits.push({ key: "asym", cue: cfg.voice.asym || "两边一起做" });
+    }
     if (cfg.pattern === "squat" || cfg.pattern === "jump" || cfg.pattern === "unilateral" || cfg.pattern === "sprint_jump" || cfg.pattern === "olympic") {
       if (isF(feat.kneeTrack) && feat.kneeTrack < 0.72) hits.push({ key: "valgus", cue: cfg.voice.valgus || "膝盖对脚尖" });
     }
@@ -533,6 +572,9 @@
     let d = 0, n = 0;
     if (isF(feat.elbowL) && isF(feat.elbowR)) { d += Math.abs(feat.elbowL - feat.elbowR); n++; }
     if (isF(feat.kneeL) && isF(feat.kneeR)) { d += Math.abs(feat.kneeL - feat.kneeR); n++; }
+    if (isF(feat.wristYL) && isF(feat.wristYR) && isF(feat.torso) && feat.torso > 8) {
+      d += Math.abs(feat.wristYL - feat.wristYR) / feat.torso * 90; n++;
+    }
     if (!n) return 80;
     return clamp(r0(100 - d / n * 2.2), 0, 100);
   }
@@ -560,6 +602,309 @@
     };
   }
 
+  function blankPeak() {
+    return {
+      wrL: Infinity, wrR: Infinity, elL: Infinity, elR: Infinity,
+      shL: Infinity, shR: Infinity, shrug: 0, lean: 0, sway: 0,
+      concSpeed: 0, eccSpeed: 0, n: 0,
+    };
+  }
+  function updatePeak(peak, feat, speed, dt, lastSig, sig, cfg) {
+    if (!peak || !feat) return;
+    peak.n++;
+    if (isF(feat.wristYL)) peak.wrL = Math.min(peak.wrL, feat.wristYL);
+    if (isF(feat.wristYR)) peak.wrR = Math.min(peak.wrR, feat.wristYR);
+    if (isF(feat.elbowYL)) peak.elL = Math.min(peak.elL, feat.elbowYL);
+    if (isF(feat.elbowYR)) peak.elR = Math.min(peak.elR, feat.elbowYR);
+    if (isF(feat.shYL)) peak.shL = Math.min(peak.shL, feat.shYL);
+    if (isF(feat.shYR)) peak.shR = Math.min(peak.shR, feat.shYR);
+    peak.shrug = Math.max(peak.shrug, 0);
+    peak.lean = Math.max(peak.lean, isF(feat.trunk) ? feat.trunk : 0);
+    peak.sway = Math.max(peak.sway, isF(feat.hipX) ? feat.hipX : 0);
+    if (isF(sig) && isF(lastSig) && cfg) {
+      const goingUp = cfg.downIsLow ? sig > lastSig : sig < lastSig;
+      if (goingUp) peak.concSpeed = Math.max(peak.concSpeed, speed);
+      else peak.eccSpeed = Math.max(peak.eccSpeed, speed);
+    }
+    void dt;
+  }
+  function finishPeak(peak, n, hits, feat, base) {
+    const p = peak || blankPeak();
+    const shrugAmt = feat && base && isF(feat.shoulderEarRel) && isF(base.shoulderEarRel) ? Math.max(0, base.shoulderEarRel - feat.shoulderEarRel) : 0;
+    const leanAmt = feat && base && isF(feat.trunk) && isF(base.trunk) ? Math.abs(feat.trunk - base.trunk) : 0;
+    const swayAmt = feat && base && isF(feat.hipX) && isF(base.hipX) ? Math.abs(feat.hipX - base.hipX) : 0;
+    return {
+      n, hits: (hits || []).slice(),
+      wrL: isF(p.wrL) && p.wrL < Infinity ? p.wrL : NaN,
+      wrR: isF(p.wrR) && p.wrR < Infinity ? p.wrR : NaN,
+      elL: isF(p.elL) && p.elL < Infinity ? p.elL : NaN,
+      elR: isF(p.elR) && p.elR < Infinity ? p.elR : NaN,
+      shL: isF(p.shL) && p.shL < Infinity ? p.shL : NaN,
+      shR: isF(p.shR) && p.shR < Infinity ? p.shR : NaN,
+      shrug: Math.max(p.shrug || 0, shrugAmt),
+      lean: Math.max(0, leanAmt),
+      sway: swayAmt,
+      concSpeed: p.concSpeed, eccSpeed: p.eccSpeed,
+      torso: feat && feat.torso,
+    };
+  }
+  function liveRelayHint(cfg, detectedView) {
+    if (!cfg) return { need: false, text: "", badge: "" };
+    const view = detectedView || cfg.primaryView;
+    const badge = VIEW_BADGE[view] || (view ? `已按${viewName(view)}视角分析` : "");
+    const filmed = viewName(view) || "当前";
+    const other = view === cfg.primaryView ? cfg.secondaryView : cfg.primaryView;
+    const otherName = viewName(other);
+    if (!other || other === view) return { need: false, text: "", badge, view };
+    let extra = `如需复查${cfg.relayFocus || "另一侧细节"}，下次可补拍${otherName}`;
+    if (/lateral/i.test(cfg.id || "") && view === "front") extra = "如需看肩胛平面前倾轨迹，下次可补拍侧面";
+    if (/lateral/i.test(cfg.id || "") && (view === "side" || view === "oblique")) extra = "侧面已看轨迹；如需核对左右高度与耸肩，下次可补拍正面";
+    return {
+      need: true, view, badge, nextView: other,
+      text: `${badge || `已按${filmed}视角分析`}。${extra}。`,
+    };
+  }
+  function diagnoseLive(pack) {
+    const cfg = pack.cfg || {};
+    const detected = pack.detected || detectView(pack.viewRatios || []);
+    const view = pack.view || detected.view || cfg.primaryView || "";
+    const reps = (pack.repLog || []).slice();
+    const hist = pack.capHist || [];
+    const snap = pack.snap || {};
+    const base = pack.base || {};
+    const torso = (reps.find(r => isF(r.torso)) || {}).torso || (base && base.torso) || 80;
+    const notesSym = [], notesStab = [], cues = [];
+    let highSide = "", lowSide = "", heightPct = 0, heightDeg = 0, romSide = "";
+    const wrDiffs = reps.map(r => (isF(r.wrL) && isF(r.wrR) ? r.wrL - r.wrR : NaN)).filter(isF);
+    const elDiffs = reps.map(r => (isF(r.elL) && isF(r.elR) ? r.elL - r.elR : NaN)).filter(isF);
+    const mean = a => a.length ? a.reduce((s, v) => s + v, 0) / a.length : NaN;
+    const wrMean = mean(wrDiffs), elMean = mean(elDiffs);
+    if (isF(wrMean) && Math.abs(wrMean) / Math.max(8, torso) > 0.06) {
+      // 画面 y 向下：峰值 y 更小 = 抬得更高
+      if (wrMean > 0) { highSide = "右"; lowSide = "左"; }
+      else { highSide = "左"; lowSide = "右"; }
+      heightPct = r0(Math.abs(wrMean) / Math.max(8, torso) * 100);
+      heightDeg = r0(Math.abs(wrMean) / Math.max(8, torso) * 55);
+      notesSym.push(`${highSide}腕/${highSide}肘偏高，${lowSide}臂行程偏小，左右高度差约 ${heightPct}%（约 ${heightDeg}°）`);
+    }
+    if (isF(elMean) && Math.abs(elMean) / Math.max(8, torso) > 0.05 && !notesSym.length) {
+      if (elMean > 0) { highSide = "右"; lowSide = "左"; }
+      else { highSide = "左"; lowSide = "右"; }
+      heightPct = r0(Math.abs(elMean) / Math.max(8, torso) * 100);
+      notesSym.push(`${highSide}肘偏高，左右高度差约 ${heightPct}%`);
+    }
+    const romL = reps.map(r => r.wrL).filter(isF), romR = reps.map(r => r.wrR).filter(isF);
+    if (romL.length && romR.length) {
+      const spanL = Math.max(...romL) - Math.min(...romL), spanR = Math.max(...romR) - Math.min(...romR);
+      if (Math.abs(spanL - spanR) / Math.max(8, torso) > 0.08) {
+        romSide = spanL < spanR ? "左" : "右";
+        notesSym.push(`${romSide}臂行程偏小`);
+      }
+    }
+    if (!notesSym.length && snap.symmetry != null && snap.symmetry < 80) notesSym.push(`对称性 ${snap.symmetry}，左右发力或高度还不一致`);
+    if (!notesSym.length) notesSym.push("左右高度和行程大致对称");
+
+    const shrugReps = reps.filter(r => (r.hits || []).some(h => h.key === "shrug") || r.shrug >= TH.shrug).map(r => r.n);
+    const leanReps = reps.filter(r => (r.hits || []).some(h => h.key === "lean") || r.lean > TH.trunkLean).map(r => r.n);
+    const swayReps = reps.filter(r => r.sway > 18).map(r => r.n);
+    const fastReps = reps.filter(r => r.fastEcc).map(r => r.n);
+    const histShrug = hist.filter(h => h.shrug > TH.shrug).length;
+    if (shrugReps.length || histShrug >= 3) notesStab.push(`耸肩 / 斜方肌借力（肩耳距缩短）${shrugReps.length ? "，出现在第 " + shrugReps.join("、") + " 次" : ""}`);
+    if (leanReps.length) notesStab.push(`躯干前后晃动借力，出现在第 ${leanReps.join("、")} 次`);
+    if (swayReps.length) notesStab.push(`躯干左右晃动借力，出现在第 ${swayReps.join("、")} 次`);
+    if (fastReps.length) notesStab.push(`离心下放过快 / 惯性甩动，出现在第 ${fastReps.join("、")} 次`);
+    if (/lateral/i.test(cfg.id || "") && (shrugReps.length || histShrug >= 3)) notesStab.push("侧平举轨迹可能离开肩胛平面、偏向耸肩或前束");
+    if ((cfg.pattern === "hpush" || cfg.pattern === "hpress") && (pack.faultLog || []).some(f => f.key === "flare")) notesStab.push("卧推开肘过大");
+    if ((cfg.pattern === "hpull") && leanReps.length) notesStab.push("划船躯干起伏借力");
+    if (!notesStab.length && snap.stability != null && snap.stability < 85) notesStab.push(`稳定度 ${snap.stability}，框架有晃动或借力`);
+    if (!notesStab.length) notesStab.push("本组未见明显耸肩、晃动或甩惯性");
+
+    const broken = [];
+    reps.forEach(r => {
+      const keys = (r.hits || []).map(h => h.key);
+      const bad = keys.some(k => k === "shrug" || k === "lean" || k === "swing" || k === "heave") || r.shrug >= TH.shrug || r.lean > TH.trunkLean || r.sway > 18 || r.fastEcc;
+      if (bad) broken.push(r.n);
+    });
+    let effectiveReps = snap.reps || reps.length;
+    let frameworkText = "本组框架保持住了，次数可计为有效框架次数。";
+    if (broken.length) {
+      const first = broken[0], last = broken[broken.length - 1];
+      effectiveReps = Math.max(0, first - 1);
+      const why = [];
+      if (shrugReps.length) why.push("耸肩");
+      if (leanReps.length || swayReps.length) why.push("躯干晃动");
+      if (fastReps.length) why.push("离心甩动");
+      if (!why.length) why.push("代偿");
+      frameworkText = first === last
+        ? `第 ${first} 次出现明显${why.join("/")}，建议前 ${effectiveReps} 次计为有效框架次数，下组降重或控速`
+        : `第 ${first}–${last} 次出现明显${why.join("/")}，建议前 ${effectiveReps} 次计为有效框架次数，下组降重或控速`;
+    }
+
+    if (/lateral/i.test(cfg.id || "")) {
+      cues.push("小重量控速，离心放到 2 秒");
+      cues.push("肘微屈向两侧远处送，保持在肩胛平面内");
+      cues.push("顶峰不耸肩，肩耳距离不要缩短");
+    } else {
+      if (shrugReps.length) cues.push(cfg.voice && cfg.voice.shrug || "先沉肩再发力");
+      if (notesSym[0] && !/大致对称/.test(notesSym[0])) cues.push("两边一起抬、一起放，弱侧对镜子找高度");
+      if (leanReps.length || swayReps.length) cues.push(cfg.voice && (cfg.voice.lean || cfg.voice.round) || "躯干稳住，不要借摆");
+      if (!cues.length) cues.push(cfg.restCue || "按推荐节奏完成下一组");
+    }
+    const nextCues = cues.slice(0, 3);
+    const hint = liveRelayHint(cfg, view);
+    const markers = [];
+    hist.forEach((h, i) => {
+      const tags = h.tags || [];
+      if (tags.length || h.shrug >= TH.shrug || Math.abs(h.wrDiff) / Math.max(8, h.torso || torso) > 0.12) {
+        const why = [];
+        if (tags.includes("shrug") || h.shrug > TH.shrug) why.push("耸肩");
+        if (tags.includes("asym") || Math.abs(h.wrDiff) / Math.max(8, h.torso || torso) > 0.10) why.push(h.wrDiff > 0 ? "右臂偏高" : "左臂偏高");
+        if (tags.includes("lean") || h.lean > TH.trunkLean) why.push("躯干晃动");
+        if (tags.includes("swing") || h.sway > 18) why.push("借摆");
+        markers.push({ i, t: h.t, tags, why: why.join("、") || "代偿", red: true });
+      }
+    });
+    return {
+      detectedView: view,
+      viewBadge: hint.badge || VIEW_BADGE[view] || "",
+      viewRatio: detected.ratio,
+      complementary: hint,
+      symmetryNotes: notesSym,
+      stabilityNotes: notesStab,
+      highSide, lowSide, heightPct, heightDeg,
+      shrugReps, leanReps, swayReps, fastReps,
+      effectiveReps, frameworkText,
+      frameworkBroken: broken.length > 0,
+      nextCues,
+      markers,
+      diagnosisText: [hint.badge, notesSym[0], notesStab[0], frameworkText].filter(Boolean).join("。"),
+    };
+  }
+  function downsampleClip(frames, opts) {
+    const o = opts || {};
+    const fps = o.fps || 12, cap = o.cap || 240;
+    const src = frames || [];
+    if (!src.length) return [];
+    const minDt = 1 / fps;
+    const kept = [];
+    let lastT = -1e9;
+    src.forEach(fr => {
+      const t = fr && isF(fr.t) ? fr.t : (kept.length ? kept[kept.length - 1].t + minDt : 0);
+      if (t - lastT + 1e-6 >= minDt) { kept.push(fr); lastT = t; }
+    });
+    if (kept.length <= cap) return kept;
+    const step = kept.length / cap;
+    const out = [];
+    for (let i = 0; i < cap; i++) out.push(kept[Math.min(kept.length - 1, Math.floor(i * step))]);
+    return out;
+  }
+  function liveReplayPack(pose, world, diagnosis, opts) {
+    const R = typeof module !== "undefined" && module.exports ? (() => { try { return require("./replay3d.js"); } catch (e) { return null; } })() : (typeof REPLAY3D !== "undefined" ? REPLAY3D : null);
+    const o = opts || {};
+    const clipPose = downsampleClip((pose || []).map((lm, i) => ({ t: (o.times && o.times[i]) || i / (o.srcFps || 30), lm, world: world && world[i] })), { fps: o.fps || 12, cap: o.cap || 240 });
+    const poseSeq = clipPose.map(f => f.lm);
+    const worldSeq = clipPose.map(f => f.world || null);
+    const size = { W: o.W || 360, H: o.H || 640 };
+    let ens = { world: worldSeq, usedFallback: false };
+    let timeline = { n: poseSeq.length, phases: [], events: [], redCount: 0 };
+    if (R) {
+      ens = R.ensureWorldSequence(poseSeq, worldSeq, size);
+      const move = { pattern: (diagnosis && diagnosis.pattern) || "vpush", name: (diagnosis && diagnosis.name) || "" };
+      timeline = R.buildTimeline(poseSeq, ens.world, o.fps || 12, move, diagnosis && diagnosis.frameworkBroken ? { broken: true, text: diagnosis.frameworkText } : null);
+    }
+    const extra = [];
+    const tags = (diagnosis && diagnosis.markers) || [];
+    if (tags.length && poseSeq.length) {
+      tags.forEach(m => {
+        const frame = Math.max(0, Math.min(poseSeq.length - 1, Math.round((m.i / Math.max(1, tags[tags.length - 1].i || 1)) * (poseSeq.length - 1))));
+        extra.push({ frame, kind: "red", red: true, label: "框架 / 代偿", why: m.why || "代偿", hits: [] });
+      });
+    }
+    extra.forEach(ev => {
+      if (!timeline.events.some(e => e.red && Math.abs(e.frame - ev.frame) <= 2)) timeline.events.push(ev);
+    });
+    const reds = timeline.events.filter(e => e.red).sort((a, b) => a.frame - b.frame);
+    const merged = [];
+    reds.forEach(ev => {
+      const last = merged[merged.length - 1];
+      if (last && ev.frame - last.frame <= 3) {
+        if (String(ev.why || "").length >= String(last.why || "").length) merged[merged.length - 1] = ev;
+      } else merged.push(ev);
+    });
+    timeline.events = timeline.events.filter(e => !e.red).concat(merged).sort((a, b) => a.frame - b.frame);
+    timeline.redCount = merged.length;
+    return { pose: poseSeq, world: ens.world, timeline, n: poseSeq.length, fps: o.fps || 12, usedFallback: !!ens.usedFallback, redCount: timeline.redCount };
+  }
+  function blankPose() { return Array.from({ length: 33 }, () => [0, 0, 0.2]); }
+  function putP(lm, i, x, y, v) { lm[i] = [x, y, v == null ? 0.95 : v]; }
+  function lateralPose(opt) {
+    const o = opt || {};
+    const lm = blankPose();
+    const shrug = o.shrug || 0, raise = o.raise == null ? 0 : o.raise;
+    const asym = o.asym || 0; // 正值 = 右臂抬得更高
+    const cx = 200, shY = 92 - shrug, hipY = 214;
+    putP(lm, K.ls, cx - 70, shY); putP(lm, K.rs, cx + 70, shY - (asym > 0 ? 4 : 0));
+    putP(lm, K.lh, cx - 42, hipY); putP(lm, K.rh, cx + 42, hipY);
+    putP(lm, K.lear, cx - 28, 70); putP(lm, K.rear, cx + 28, 70);
+    putP(lm, K.nose, cx, 60);
+    const liftL = raise * (asym < 0 ? 1 : 1 - Math.min(0.45, Math.abs(asym)));
+    const liftR = raise * (asym > 0 ? 1 : 1 - Math.min(0.45, Math.abs(asym)));
+    const wrLY = 200 - liftL * 108, wrRY = 200 - liftR * 118;
+    putP(lm, K.le, cx - 78 - liftL * 36, 150 - liftL * 58);
+    putP(lm, K.re, cx + 78 + liftR * 36, 150 - liftR * 62);
+    putP(lm, K.lw, cx - 70 - liftL * 50, wrLY);
+    putP(lm, K.rw, cx + 70 + liftR * 50, wrRY);
+    putP(lm, K.lk, cx - 40, 310); putP(lm, K.rk, cx + 40, 310);
+    putP(lm, K.la, cx - 42, 390); putP(lm, K.ra, cx + 42, 390);
+    return lm;
+  }
+  function demoFrontLateralSet(opt) {
+    const o = opt || {};
+    const nRep = o.reps || 13, fps = o.fps || 30;
+    const frames = [], times = [];
+    let t = 0;
+    const push = lm => { frames.push(lm); times.push(t); t += 1 / fps; };
+    for (let i = 0; i < 52; i++) push(lateralPose({ raise: 0 }));
+    for (let r = 1; r <= nRep + 1; r++) {
+      const late = r >= nRep - 2, asym = r >= 5 ? 0.42 : 0;
+      for (let i = 0; i <= 12; i++) push(lateralPose({ raise: i / 12, shrug: late ? 18 : 0, asym }));
+      for (let i = 1; i <= 12; i++) push(lateralPose({ raise: 1 - i / 12, shrug: late ? 18 : 0, asym }));
+    }
+    for (let i = 0; i < 10; i++) push(lateralPose({ raise: 0 }));
+    return { frames, times, fps, W: 400, H: 640, name: "哑铃侧平举", id: "lateral" };
+  }
+  function evidenceFromLive(result, profile) {
+    const r = result || {};
+    const lines = [
+      "【知练 · 实时举铁结构化证据包】",
+      `日期 ${ymd(new Date())}`,
+      "说明：训练参考，测量有误差，需真人教练结合现场观察。不作医疗诊断。",
+      "",
+      "一、动作与机位",
+      `- 动作：${r.name || r.exId || "未指定"}`,
+      `- 检测视角：${r.viewBadge || r.detectedView || "未判定"}`,
+      `- 次数 ${r.reps ?? "–"}　稳定度 ${r.stability ?? "–"}　对称性 ${r.symmetry ?? "–"}　行程 ${r.rom ?? "–"}`,
+      `- 有效框架次数 ${r.effectiveReps ?? "–"}`,
+      "",
+      "二、对称性扣分",
+      ...(r.symmetryNotes || []).map(x => `- ${x}`),
+      "",
+      "三、稳定度扣分",
+      ...(r.stabilityNotes || []).map(x => `- ${x}`),
+      "",
+      "四、框架红线",
+      `- ${r.frameworkText || "未判定"}`,
+      "",
+      "五、下一组改法",
+      ...(r.nextCues || []).map(x => `- ${x}`),
+    ];
+    const p = profile || {};
+    const inj = (p.injuries || []).map(x => typeof x === "string" ? x : `${x.part || ""}${x.status ? "(" + x.status + ")" : ""}`).filter(Boolean);
+    lines.push("", "六、体态与伤病", inj.length ? `- 伤病史：${inj.join("、")}` : "- 伤病史：未填写");
+    if (r.complementary && r.complementary.text) lines.push("", r.complementary.text);
+    return lines.join("\n");
+  }
+
   // ---------------- 免手触状态机 ----------------
   function Session(exId, opts = {}) {
     const cfg = configOf(exId);
@@ -573,6 +918,11 @@
     const faultLog = [];
     const speakQ = [];
     let minStab = 100, minSym = 100, rom = 0, sigLo = Infinity, sigHi = -Infinity, lastGate = "";
+    const viewRatios = [];
+    const repLog = [];
+    const capHist = [];
+    let peak = blankPeak();
+    let lastRepT = 0;
     const say = (text, kind) => {
       const got = gate.trySay(text, kind);
       if (got) speakQ.push(got);
@@ -633,6 +983,20 @@
         const moved = speed > 6;
         if (!moved) { if (still0 == null) still0 = now; }
         else still0 = null;
+        if (feat) {
+          if (isF(feat.viewRatio)) viewRatios.push(feat.viewRatio);
+          updatePeak(peak, feat, speed, dt, lastSig, sig, cfg);
+          if (base && isF(feat.shoulderEarRel) && isF(base.shoulderEarRel)) peak.shrug = Math.max(peak.shrug, base.shoulderEarRel - feat.shoulderEarRel);
+          const liveHits = faultsOf(cfg, feat, view, base);
+          capHist.push({
+            t: now, tags: liveHits.map(h => h.key),
+            shrug: isF(feat.shoulderEarRel) && base && isF(base.shoulderEarRel) ? base.shoulderEarRel - feat.shoulderEarRel : 0,
+            lean: isF(feat.trunk) && base && isF(base.trunk) ? Math.abs(feat.trunk - base.trunk) : 0,
+            sway: isF(feat.hipX) && base && isF(base.hipX) ? Math.abs(feat.hipX - base.hipX) : 0,
+            wrDiff: isF(feat.wristYL) && isF(feat.wristYR) ? feat.wristYL - feat.wristYR : 0,
+            torso: feat.torso,
+          });
+        }
         // 次数：信号越过行程中线
         if (isF(sig) && isF(sigLo) && isF(sigHi) && sigHi - sigLo > 10) {
           const midv = (sigLo + sigHi) / 2;
@@ -648,6 +1012,12 @@
             hits.forEach(h => { faultLog.push(h); say(h.cue, "cue"); });
             minStab = Math.min(minStab, stabilityOf(feat, base));
             minSym = Math.min(minSym, symmetryOf(feat));
+            const row = finishPeak(peak, reps, hits, feat, base);
+            row.fastEcc = peak.eccSpeed > 0 && peak.concSpeed > 0 && peak.eccSpeed > peak.concSpeed * 1.45;
+            row.dur = lastRepT ? now - lastRepT : 0;
+            lastRepT = now;
+            repLog.push(row);
+            peak = blankPeak();
             if (hits.length) consecFault++; else consecFault = 0;
             if ((consecFault >= 2 || (drop >= TH.speedDrop && reps >= 3)) && !stopHint) {
               stopHint = true; stopAt = reps;
@@ -662,11 +1032,20 @@
       result() {
         const snap = snapshot();
         snap.ok = reps > 0;
-        snap.hiddenRisk = !!(cfg && cfg.hiddenOnPrimary && view === cfg.primaryView);
+        const detected = detectView(viewRatios);
+        const usedView = detected.view || view;
+        snap.hiddenRisk = !!(cfg && cfg.hiddenOnPrimary && usedView === cfg.primaryView);
         snap.primaryOk = faultLog.length === 0 && reps > 0;
+        snap.viewRatios = viewRatios.slice();
+        snap.repLog = repLog.slice();
+        snap.capHist = capHist.slice();
+        snap.detected = detected;
+        const diag = diagnoseLive({ cfg, view: usedView, detected, repLog, capHist, snap, base, faultLog });
+        Object.assign(snap, diag);
+        snap.view = usedView;
         return snap;
       },
-      forceSettle() { return settle(); },
+      forceSettle() { settle(); return this.result(); },
     };
   }
 
@@ -760,6 +1139,8 @@
   const API = {
     PATTERNS, OVERRIDES, TH, VIEW_NAME, STORE_KEY,
     configOf, coverage, liftIds, sportConfigs, patternIdOf, viewName,
+    viewRatio, classifyView, detectView, liveRelayHint, diagnoseLive,
+    downsampleClip, liveReplayPack, demoFrontLateralSet, evidenceFromLive, lateralPose,
     features, faultsOf, readyPose, inFrame, postureOf, gateMsg, hudLines, stabilityOf, symmetryOf,
     Session, VoiceGate, relayOf, compareSets, cardSpec,
     loadStore, saveStore, rememberSet, setsOf, emptyStore,
