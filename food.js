@@ -412,6 +412,7 @@
       sex: o.sex, goal: g, observeDays: 14, stall, gainingFat,
       strengthDrop: !!o.strengthDrop, plateau: !!o.plateau,
       lowEnergy: !!o.lowEnergy, neatDrop: !!o.neatDrop,
+      ratePct: pct,
     }) : null;
     if (weekly) {
       return { ready: weekly.ready !== false, deltaKcal: weekly.deltaKcal || 0, trend, text: weekly.text, goal: g, branch: weekly.branch, trainCutDays: weekly.trainCutDays || 0 };

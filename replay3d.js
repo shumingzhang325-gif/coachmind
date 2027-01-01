@@ -801,6 +801,97 @@
     };
   }
 
+  function faultLabelOf(why) {
+    const s = String(why || "");
+    if (/右肩偏低|右肩低/.test(s)) return "右肩偏低";
+    if (/左肩偏低|左肩低/.test(s)) return "左肩偏低";
+    if (/耸肩/.test(s)) return "耸肩借力";
+    if (/右膝内扣/.test(s)) return "右膝内扣";
+    if (/左膝内扣/.test(s)) return "左膝内扣";
+    if (/膝内扣/.test(s)) return "膝内扣";
+    if (/重心右/.test(s)) return "重心右偏";
+    if (/重心左/.test(s)) return "重心左偏";
+    if (/腰椎|框架散|腔体/.test(s)) return "腰椎代偿/框架散了";
+    if (/右臂偏高/.test(s)) return "右臂偏高";
+    if (/左臂偏高/.test(s)) return "左臂偏高";
+    if (/晃动|借摆/.test(s)) return "躯干晃动";
+    return s.slice(0, 12) || "动作代偿";
+  }
+  function faultJointOf(why) {
+    const s = String(why || "");
+    if (/右肩|右臂/.test(s)) return K.rs;
+    if (/左肩|左臂/.test(s)) return K.ls;
+    if (/耸肩/.test(s)) return K.rs;
+    if (/右膝/.test(s)) return K.rk;
+    if (/左膝|膝内扣/.test(s)) return K.lk;
+    if (/重心|腰椎|框架|晃动|借摆/.test(s)) return K.rh;
+    return K.rs;
+  }
+  function faultFixOf(why) {
+    const s = String(why || "");
+    if (/耸肩/.test(s)) return "先沉肩，再把重量送出去，肩不要往耳朵靠。";
+    if (/肩偏低|臂偏高/.test(s)) return "两边一起抬、一起放，弱侧对镜子找高度。";
+    if (/膝内扣/.test(s)) return "膝对脚尖，脚跟踩实，不要让膝盖往里倒。";
+    if (/重心/.test(s)) return "重心放回两脚中间，不要把髋推向一侧。";
+    if (/腰椎|框架/.test(s)) return "肋骨回落、腰椎中立，框架散了就停组或降重。";
+    if (/晃动|借摆/.test(s)) return "躯干稳住，不要借摆把重量甩起来。";
+    return "看红圈标出的关节，下一帧先把这个位置改回来。";
+  }
+  function faultAnnotations(pose, faults, opts) {
+    const o = opts || {};
+    const scale = o.scale || 1;
+    const list = (faults || []).filter(Boolean);
+    const items = [];
+    list.forEach((f, idx) => {
+      const why = f.why || f.label || f.text || "";
+      const joint = f.joint != null ? f.joint : faultJointOf(why);
+      const p = pose && pose[joint];
+      if (!p || !isF(p[0]) || !isF(p[1])) return;
+      const x = p[0] * scale, y = p[1] * scale;
+      items.push({
+        joint, x, y, r: 16 + idx * 2,
+        label: faultLabelOf(why),
+        fix: faultFixOf(why),
+        arrowTo: { x: x + 28, y: y - 22 },
+      });
+    });
+    return { items, banner: items[0] ? items[0].fix : "" };
+  }
+  function drawVideoFaults(ctx, pose, faults, opts) {
+    if (!ctx) return { items: [], banner: "" };
+    const pack = faultAnnotations(pose, faults, opts);
+    const w = ctx.canvas ? ctx.canvas.width : 320, h = ctx.canvas ? ctx.canvas.height : 240;
+    pack.items.forEach(it => {
+      ctx.save();
+      ctx.strokeStyle = "#FF3B30"; ctx.fillStyle = "#FF3B30"; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(it.x, it.y, it.r, 0, TAU); ctx.stroke();
+      const ang = Math.atan2(it.y - it.arrowTo.y, it.x - it.arrowTo.x);
+      ctx.beginPath(); ctx.moveTo(it.arrowTo.x, it.arrowTo.y); ctx.lineTo(it.x - Math.cos(ang) * it.r, it.y - Math.sin(ang) * it.r); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(it.x - Math.cos(ang) * it.r, it.y - Math.sin(ang) * it.r);
+      ctx.lineTo(it.x - Math.cos(ang - 0.4) * (it.r + 10), it.y - Math.sin(ang - 0.4) * (it.r + 10));
+      ctx.lineTo(it.x - Math.cos(ang + 0.4) * (it.r + 10), it.y - Math.sin(ang + 0.4) * (it.r + 10));
+      ctx.closePath(); ctx.fill();
+      ctx.font = "600 13px sans-serif";
+      const tw = Math.max(72, ctx.measureText ? ctx.measureText(it.label).width + 16 : 88);
+      const px = Math.min(w - tw - 8, it.arrowTo.x + 6), py = Math.max(18, it.arrowTo.y - 10);
+      ctx.fillStyle = "rgba(17,17,17,0.88)";
+      ctx.fillRect(px, py - 16, tw, 22);
+      ctx.fillStyle = "#F5F2EB";
+      ctx.fillText(it.label, px + 8, py);
+      ctx.restore();
+    });
+    if (pack.banner) {
+      ctx.save();
+      ctx.fillStyle = "rgba(17,17,17,0.82)";
+      ctx.fillRect(0, h - 36, w, 36);
+      ctx.fillStyle = "#F5F2EB"; ctx.font = "600 13px sans-serif";
+      ctx.fillText(pack.banner, 12, h - 14);
+      ctx.restore();
+    }
+    return pack;
+  }
+
   function chipText(sym) {
     if (!sym || !sym.ok) return [{ k: "na", t: "这一帧对称指标不足", warn: false }];
     const chips = [];
@@ -821,6 +912,7 @@
     defaultCam, camFromPreset, lerpCam, projectPoint, rotatePoint, orbitCam, zoomCam,
     demoSequence, squatWorld, rowWorld, worldToPose2d,
     renderFrame, bindOrbit, chipText,
+    faultLabelOf, faultJointOf, faultFixOf, faultAnnotations, drawVideoFaults,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   root.REPLAY3D = API;

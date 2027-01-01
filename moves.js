@@ -75,6 +75,12 @@
     距: "ju", 阿: "a", 诺: "nuo", 德: "de", 地: "di", 雷: "lei", 管: "guan", 派: "pai", 克: "ke",
     蝴: "hu", 蝶: "die", 机: "ji", 龙: "long", 门: "men", 双: "shuang", 凳: "deng", 动: "dong", 作: "zuo",
     分: "fen", 析: "xi", 抓: "zhua", 举: "ju", 高: "gao", 翻: "fan",
+    斜: "xie", 托: "tuo", 曲: "qu", 锤: "chui", 牧: "mu", 师: "shi", 麻: "ma",
+    轮: "lun", 帕: "pa", 洛: "luo", 夫: "fu", 抗: "kang", 旋: "xuan", 转: "zhuan",
+    内: "nei", 收: "shou", 外: "wai", 展: "zhan", 蹬: "deng", 倒: "dao", 箭: "jian",
+    潘: "pan", 德: "de", 勒: "le", 反: "fan", 辅: "fu", 助: "zhu", 羊: "yang",
+    山: "shan", 挺: "ting", 身: "shen", 碎: "sui", 颅: "lu", 者: "zhe", 比: "bi",
+    目: "mu", 鱼: "yu", 肌: "ji", 桡: "rao",
   };
   function pinyinOf(name) {
     return String(name || "").split("").map(ch => PY[ch] || "").join("");
@@ -149,9 +155,9 @@
       relay: "侧面看完后，建议补拍正面，检查左右是否一起推、肘是否外展过大。" },
   ];
   const KEY_EXTRA = {
-    bench: ["平板卧推", "杠铃卧推", "卧推"],
     dbBench: ["平板哑铃卧推", "哑铃卧推", "平板卧推", "卧推"],
-    inclineBench: ["上斜卧推", "上斜杠铃卧推"],
+    inclineBench: ["上斜卧推", "上斜杠铃卧推", "杠铃上斜卧推"],
+    bench: ["平板卧推", "杠铃卧推", "卧推", "杠铃平板卧推"],
     inclineDbPress: ["微上斜", "上斜推举"],
     pulldown: ["高位下拉", "下拉"],
     row: ["杠铃划船", "划船", "俯身划船"],
@@ -189,14 +195,79 @@
     const v = viewOf(row.pattern);
     return Object.assign({
       custom: false, bar: !!row.bar, engine: row.engine || "general",
-      keys: row.keys || [row.name, row.id], phases: row.phases || ["准备", "完成"],
+      keys: (row.keys || [row.name, row.id]).concat([row.name, row.id, pinyinOf(row.name), initialsOf(row.name)]), phases: row.phases || ["准备", "完成"],
       patternName: (PATTERNS[row.pattern] || {}).name || row.pattern,
     }, v, row);
   }
 
+  const GYM = [
+    { id: "bbDeclineBench", name: "杠铃下斜卧推", pattern: "hpush", muscles: "下胸、肱三头肌", equip: "杠铃、卧推凳", keys: ["下斜卧推", "杠铃下斜"], cue: "凳面下斜，杠铃落到下胸，肩胛贴凳。" },
+    { id: "smithInclineBench", name: "史密斯上斜卧推", pattern: "hpush", muscles: "上胸、三角肌前束", equip: "史密斯机、卧推凳", keys: ["史密斯上斜", "史密斯上斜卧推"], cue: "轨迹固定，仍要把肩胛贴凳，杠铃落到上胸。" },
+    { id: "dbInclineBench", name: "哑铃上斜卧推", pattern: "hpush", muscles: "上胸、三角肌前束、肱三头肌", equip: "哑铃、卧推凳", keys: ["哑铃上斜卧推", "上斜哑铃"], cue: "凳面约 30°，肘约 45–70°，不要沉肩外展过大。" },
+    { id: "dbDeclineBench", name: "哑铃下斜卧推", pattern: "hpush", muscles: "下胸、肱三头肌", equip: "哑铃、卧推凳", keys: ["哑铃下斜卧推"], cue: "下斜凳，哑铃落到下胸两侧，推起时不要撞铃。" },
+    { id: "dbFly", name: "哑铃飞鸟", pattern: "hpush", muscles: "胸大肌", equip: "哑铃、卧推凳", keys: ["哑铃飞鸟", "飞鸟"], cue: "肘微屈固定，像抱树一样打开再合拢，肩不要向前顶。" },
+    { id: "cableFlyHigh", name: "龙门架高位绳索夹胸", pattern: "hpush", muscles: "下胸、胸大肌", equip: "龙门架绳索", keys: ["高位夹胸", "龙门架高位"], cue: "滑轮高位，双手向下向前合到下胸前。" },
+    { id: "cableFlyMid", name: "龙门架中位绳索夹胸", pattern: "hpush", muscles: "胸大肌", equip: "龙门架绳索", keys: ["中位夹胸", "龙门架中位"], cue: "滑轮与胸同高，肘微屈向中间合。" },
+    { id: "cableFlyLow", name: "龙门架低位绳索夹胸", pattern: "hpush", muscles: "上胸、胸大肌", equip: "龙门架绳索", keys: ["低位夹胸", "龙门架低位"], cue: "滑轮低位，双手向上向前合到上胸前。" },
+    { id: "machineChestPress", name: "固定器械坐姿推胸", pattern: "hpush", muscles: "胸大肌、肱三头肌", equip: "固定器械", keys: ["坐姿推胸", "器械推胸"], cue: "背贴垫，推到肘接近伸直但不锁死。" },
+    { id: "chestDip", name: "双杠臂屈伸（胸主导）", pattern: "hpush", muscles: "胸大肌、肱三头肌", equip: "自重、双杠", keys: ["双杠臂屈伸胸", "双杠撑体"], cue: "身体略前倾，下降到上臂接近平行，肩下沉。" },
+    { id: "reversePulldown", name: "反手高位下拉", pattern: "vpull", muscles: "背阔肌、肱二头肌", equip: "固定器械、高位下拉", keys: ["反手下拉", "反手高位下拉"], cue: "反握，肘向下向后，拉到锁骨附近。" },
+    { id: "cableStraightArm", name: "龙门架绳索直臂下压", pattern: "vpull", muscles: "背阔肌", equip: "龙门架绳索", keys: ["直臂下压", "绳索直臂下压"], cue: "手臂微屈固定，把杆压向大腿，肩不要耸。" },
+    { id: "cableOneArmPulldown", name: "龙门架单臂高位下拉", pattern: "vpull", muscles: "背阔肌", equip: "龙门架绳索", keys: ["单臂高位下拉", "龙门架单臂下拉"], cue: "躯干稳定，单侧肘向下拉，不要转体借力。" },
+    { id: "cableRowWide", name: "坐姿绳索划船（宽握）", pattern: "hpull", muscles: "上背、三角肌后束", equip: "龙门架绳索", keys: ["宽握绳索划船"], cue: "宽握，肘向外打开拉向上腹，肩胛后收。" },
+    { id: "cableRowClose", name: "坐姿绳索划船（窄握）", pattern: "hpull", muscles: "背阔、菱形肌", equip: "龙门架绳索", keys: ["窄握绳索划船", "坐姿绳索划船"], cue: "窄握，肘贴身拉向髋，还原时不要圆背。" },
+    { id: "cableRowOne", name: "坐姿绳索划船（单臂）", pattern: "hpull", muscles: "背阔肌、菱形肌", equip: "龙门架绳索", keys: ["单臂绳索划船"], cue: "单臂拉向髋，躯干不要跟着转。" },
+    { id: "pendlayRow", name: "潘德勒划船", pattern: "hpull", muscles: "背阔、上背、竖脊", equip: "杠铃", keys: ["潘德勒", "pendlay"], cue: "每次从地面拉起，躯干接近平行地面，拉向下腹后放回。" },
+    { id: "dbBentRow", name: "俯身哑铃双臂划船", pattern: "hpull", muscles: "背阔、菱形肌", equip: "哑铃", keys: ["俯身哑铃划船", "双臂哑铃划船"], cue: "髋铰链稳住，双肘向后拉，腰不跟着甩。" },
+    { id: "chestSupportedRow", name: "胸托器械划船", pattern: "hpull", muscles: "背阔、菱形肌", equip: "固定器械", keys: ["胸托划船", "胸支撑划船"], cue: "胸贴垫，肘向后拉，腰椎不用自己撑。" },
+    { id: "chinup", name: "反手引体向上", pattern: "vpull", muscles: "背阔肌、肱二头肌", equip: "自重、单杠", keys: ["反手引体", "反手引体向上"], cue: "反握，肩胛先下沉，胸口靠近杠。" },
+    { id: "assistedPullup", name: "辅助引体向上", pattern: "vpull", muscles: "背阔肌、肱二头肌", equip: "固定器械、弹力", keys: ["辅助引体", "助力引体"], cue: "用辅助器械或弹力带完成全程，不要甩腿。" },
+    { id: "backRaise", name: "山羊挺身", pattern: "hinge", muscles: "竖脊肌、臀大肌、腘绳肌", equip: "固定器械", keys: ["山羊挺身", "罗马椅挺身"], cue: "髋 hinge，起来到身体一条线，不要过度挺腰。" },
+    { id: "bbPressStand", name: "站姿杠铃推举", pattern: "vpush", muscles: "三角肌、肱三头肌", equip: "杠铃", keys: ["站姿推举", "站姿杠铃推举"], cue: "核心收紧，杠铃从锁骨前推过头顶。" },
+    { id: "bbPressSit", name: "坐姿杠铃推举", pattern: "vpush", muscles: "三角肌、肱三头肌", equip: "杠铃、训练凳", keys: ["坐姿杠铃推举", "坐姿推举"], cue: "背有支撑，推过头顶，不要过度后仰。" },
+    { id: "smithPress", name: "史密斯推举", pattern: "vpush", muscles: "三角肌、肱三头肌", equip: "史密斯机", keys: ["史密斯推举", "史密斯推肩"], cue: "轨迹固定，仍要沉肩，不要把腰靠死。" },
+    { id: "dbPressSit", name: "哑铃坐姿推举", pattern: "vpush", muscles: "三角肌、肱三头肌", equip: "哑铃、训练凳", keys: ["哑铃坐姿推举", "坐姿哑铃推肩"], cue: "对握或半对握，肘在身体前侧，不要耸肩。" },
+    { id: "machineLateral", name: "固定器械侧平举", pattern: "vpush", muscles: "三角肌中束", equip: "固定器械", keys: ["器械侧平举"], cue: "抬到约肩高，不要借摆。" },
+    { id: "cableYRaise", name: "龙门架绳索Y举", pattern: "vpush", muscles: "三角肌、下斜方、前锯肌", equip: "龙门架绳索", keys: ["Y举", "绳索Y举", "龙门架Y举", "龙门架绳索Y举"], cue: "双手从低位拉成 Y 字，拇指向上，肩胛下角贴住肋骨，不要耸肩。" },
+    { id: "cableFacePull", name: "龙门架绳索面拉", pattern: "hpull", muscles: "三角肌后束、肩袖、中下斜方", equip: "龙门架绳索", keys: ["绳索面拉", "龙门架面拉", "龙门架绳索面拉"], cue: "绳索拉向面部并外旋，肩胛后收下沉。" },
+    { id: "reversePecDeck", name: "反向蝴蝶机", pattern: "hpull", muscles: "三角肌后束、菱形肌", equip: "固定器械", keys: ["反向蝴蝶机", "反向飞鸟机"], cue: "胸贴垫，手臂向两侧打开，不要耸肩。" },
+    { id: "bbFrontRaise", name: "杠铃前平举", pattern: "vpush", muscles: "三角肌前束", equip: "杠铃", keys: ["杠铃前平举"], cue: "抬到肩高即可，不要借摆甩腰。" },
+    { id: "dbFrontRaise", name: "哑铃前平举", pattern: "vpush", muscles: "三角肌前束", equip: "哑铃", keys: ["哑铃前平举", "前平举"], cue: "肘微屈，抬到肩高，躯干稳住。" },
+    { id: "bbShrug", name: "杠铃耸肩", pattern: "hpull", muscles: "斜方肌", equip: "杠铃", keys: ["杠铃耸肩", "耸肩"], cue: "手臂伸直，肩向上耸再放下，不要转肩画圈负重。" },
+    { id: "dbShrug", name: "哑铃耸肩", pattern: "hpull", muscles: "斜方肌", equip: "哑铃", keys: ["哑铃耸肩"], cue: "双手持铃，肩向上耸，顶端停一下。" },
+    { id: "highBarSquat", name: "高杠深蹲", pattern: "squat", muscles: "股四头肌、臀大肌、核心", equip: "杠铃", keys: ["高杠", "高杠深蹲"], cue: "杠铃在斜方肌上，躯干较直立，膝对脚尖。" },
+    { id: "lowBarSquat", name: "低杠深蹲", pattern: "squat", muscles: "臀大肌、腘绳肌、股四头肌", equip: "杠铃", keys: ["低杠", "低杠深蹲"], cue: "杠铃在三角肌后束，髋向后坐，腰保持中立。" },
+    { id: "hackPress", name: "倒蹬 / 腿举", pattern: "squat", muscles: "股四头肌、臀大肌", equip: "固定器械", keys: ["倒蹬", "倒蹬机"], cue: "腰背贴垫，膝盖顺着脚尖，不要锁死膝关节。" },
+    { id: "bbLunge", name: "杠铃弓箭步", pattern: "unilateral", muscles: "股四头肌、臀大肌", equip: "杠铃", keys: ["杠铃弓步", "杠铃弓箭步"], cue: "前膝对脚尖，后膝接近地面，躯干直立。" },
+    { id: "stiffDeadlift", name: "直腿硬拉", pattern: "hinge", muscles: "腘绳肌、臀大肌", equip: "杠铃", keys: ["直腿硬拉"], cue: "膝微屈几乎伸直，髋向后推，杠铃贴腿。" },
+    { id: "bbHipThrust", name: "杠铃臀推", pattern: "hinge", muscles: "臀大肌", equip: "杠铃、训练凳", keys: ["杠铃臀推"], cue: "上背靠凳，顶端伸髋不挺腰。" },
+    { id: "machineHipThrust", name: "器械臀推", pattern: "hinge", muscles: "臀大肌", equip: "固定器械", keys: ["器械臀推"], cue: "按器械轨迹伸髋，顶端收紧臀部，不要挺腰。" },
+    { id: "cableKickback", name: "龙门架绳索后踢", pattern: "hinge", muscles: "臀大肌", equip: "龙门架绳索", keys: ["绳索后踢", "臀腿后踢"], cue: "支撑腿站稳，髋向后伸，不要塌腰借摆。" },
+    { id: "hipAbduct", name: "坐姿髋外展", pattern: "unilateral", muscles: "臀中肌", equip: "固定器械", keys: ["髋外展", "坐姿髋外展"], cue: "背贴垫，膝盖向外打开，还原要控制。" },
+    { id: "hipAdduct", name: "坐姿髋内收", pattern: "unilateral", muscles: "内收肌", equip: "固定器械", keys: ["髋内收", "坐姿髋内收"], cue: "膝盖向中间合，不要借惯性甩。" },
+    { id: "standCalf", name: "站姿提踵", pattern: "core", muscles: "小腿三头肌", equip: "固定器械、自重", keys: ["站姿提踵"], cue: "脚跟尽量抬高，顶端停一下再放下。" },
+    { id: "seatCalf", name: "坐姿提踵", pattern: "core", muscles: "比目鱼肌", equip: "固定器械", keys: ["坐姿提踵"], cue: "膝弯曲坐姿，脚跟抬起，感受小腿深层。" },
+    { id: "ezCurl", name: "EZ曲杆弯举", pattern: "core", muscles: "肱二头肌", equip: "杠铃、EZ曲杆", keys: ["EZ弯举", "曲杆弯举"], cue: "肘固定在体侧，不要甩腰。" },
+    { id: "dbAltCurl", name: "哑铃交替弯举", pattern: "core", muscles: "肱二头肌", equip: "哑铃", keys: ["交替弯举", "哑铃交替弯举"], cue: "一侧弯起时另一侧伸直，肘不前后晃。" },
+    { id: "hammerCurl", name: "锤式弯举", pattern: "core", muscles: "肱肌、肱桡肌、肱二头肌", equip: "哑铃", keys: ["锤式弯举", "锤式"], cue: "对握，肘固定，不要借摆。" },
+    { id: "inclineDbCurl", name: "上斜哑铃弯举", pattern: "core", muscles: "肱二头肌", equip: "哑铃、训练凳", keys: ["上斜弯举", "上斜哑铃弯举"], cue: "上斜凳上臂自然下垂，弯起时肩不要前顶。" },
+    { id: "preacherCurl", name: "牧师凳弯举", pattern: "core", muscles: "肱二头肌", equip: "杠铃、牧师凳", keys: ["牧师凳弯举", "牧师凳"], cue: "上臂贴垫，不要在底端弹震。" },
+    { id: "cablePushdownBar", name: "龙门架绳索下压（直杆）", pattern: "core", muscles: "肱三头肌", equip: "龙门架绳索", keys: ["直杆下压", "绳索直杆下压"], cue: "肘贴身，前臂下压到伸直。" },
+    { id: "cablePushdownV", name: "龙门架绳索下压（V杆）", pattern: "core", muscles: "肱三头肌", equip: "龙门架绳索", keys: ["V杆下压"], cue: "V 杆下压，肘不要向前跑。" },
+    { id: "cablePushdownRope", name: "龙门架绳索下压（麻绳）", pattern: "core", muscles: "肱三头肌", equip: "龙门架绳索", keys: ["麻绳下压", "绳索麻绳下压"], cue: "底端把绳子向两侧分开，肘仍贴身。" },
+    { id: "skullCrusher", name: "仰卧杠铃臂屈伸", pattern: "core", muscles: "肱三头肌", equip: "杠铃、卧推凳", keys: ["仰卧臂屈伸", "碎颅者"], cue: "上臂稳定，杠铃落到额前或头后，肘不要外展过大。" },
+    { id: "dbSkull", name: "仰卧哑铃臂屈伸", pattern: "core", muscles: "肱三头肌", equip: "哑铃、卧推凳", keys: ["仰卧哑铃臂屈伸"], cue: "上臂稳定，只动前臂。" },
+    { id: "cableOhExt", name: "过顶绳索臂屈伸", pattern: "core", muscles: "肱三头肌", equip: "龙门架绳索", keys: ["过顶绳索臂屈伸", "过顶臂屈伸"], cue: "上臂靠近耳侧，向前伸直，核心收紧。" },
+    { id: "closeGripBench", name: "窄距卧推", pattern: "hpush", muscles: "肱三头肌、胸大肌", equip: "杠铃、卧推凳", keys: ["窄距卧推", "窄握卧推"], cue: "握距略窄，肘靠近躯干，杠铃落到胸中下部。" },
+    { id: "triDip", name: "双杠臂屈伸（三头）", pattern: "core", muscles: "肱三头肌", equip: "自重、双杠", keys: ["双杠臂屈伸三头"], cue: "身体较直立，下降到上臂接近平行。" },
+    { id: "cableCrunch", name: "龙门架绳索卷腹", pattern: "core", muscles: "腹直肌", equip: "龙门架绳索", keys: ["绳索卷腹", "龙门架卷腹"], cue: "跪姿或站姿，用腹部把肋骨拉向骨盆，不要用髋折下去。" },
+    { id: "abWheel", name: "健腹轮", pattern: "core", muscles: "腹直肌、核心", equip: "自重、健腹轮", keys: ["健腹轮", "腹轮"], cue: "骨盆后倾，滚出时腰不塌，再收回来。" },
+    { id: "pallofPress", name: "帕洛夫抗旋转推举", pattern: "core", muscles: "腹斜肌、核心抗旋", equip: "龙门架绳索、弹力", keys: ["帕洛夫", "抗旋转推举"], cue: "侧对拉力，双手向前推出，躯干不要被拉转。" },
+  ];
+
   function builtin() {
     const fit = (F && F.EX ? F.EX : []).map(fromFit);
-    const extra = OLYMPIC.concat(SPORT).map(decorate);
+    const extra = OLYMPIC.concat(SPORT).concat(GYM).map(decorate);
     const seen = new Set();
     const out = [];
     extra.concat(fit).forEach(m => { if (!seen.has(m.id)) { seen.add(m.id); out.push(m); } });

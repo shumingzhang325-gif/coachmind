@@ -1160,6 +1160,15 @@ details.kb-p[open] { border-color: rgba(184,83,47,0.35); }
 .live-lift .cues { margin: 8px 0 0; padding-left: 18px; }
 .live-replay { margin-top: 14px; }
 .live-replay .replay-3d canvas { height: 260px; }
+.live-video-wrap { position: relative; background: #111111; border-radius: 16px; overflow: hidden; }
+.live-video-wrap video, .live-video-wrap canvas { display: block; width: 100%; height: auto; max-height: 62vh; object-fit: contain; background: #111111; }
+.live-video-wrap video[hidden], .live-video-wrap canvas[hidden] { display: none !important; }
+.live-video-wrap #liveFaultOv { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#liveReplayModes { display: flex; }
+.live-replay-stage[data-mode="video"] .replay-3d { display: none; }
+.live-replay-stage[data-mode="3d"] .live-video-wrap { display: none; }
+.live-replay-stage[data-mode="split"] { display: grid; gap: 10px; }
+@media (min-width: 900px) { .live-replay-stage[data-mode="split"] { grid-template-columns: 1fr 1fr; } }
 .live-ai { margin-top: 10px; }
 #liveAiOut { margin-top: 8px; }
 .roirow input { accent-color: #B8532F; }
@@ -1321,8 +1330,11 @@ input[type="checkbox"]:checked::after { content: ""; width: 6px; height: 11px; b
 .phase-cap { display: flex; justify-content: space-between; font-size: 12px; color: rgba(245,242,235,0.62); margin-top: 6px; }
 .sym-sum { margin-top: 8px; }
 @media (min-width: 900px) {
-  .replay-stage { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .replay-modes { display: none; }
+  .replay-stage[data-mode="split"], .replay-stage:not([data-mode]) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .replay-stage[data-mode="video"], .replay-stage[data-mode="pip"] { grid-template-columns: minmax(0, 1fr); }
+  .replay-stage[data-mode="video"] .replay-3d { display: none; }
+  .replay-stage[data-mode="pip"] { position: relative; }
+  .replay-stage[data-mode="pip"] .replay-video { position: absolute; right: 10px; bottom: 52px; width: 34%; z-index: 2; border-radius: 10px; overflow: hidden; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
   .replay-3d canvas { height: 240px; }
   .replay-stage.demo #playSynth { max-height: 240px; }
 }
@@ -1446,7 +1458,7 @@ input[type="checkbox"]:checked::after { content: ""; width: 6px; height: 11px; b
   <button class="btn demo-replay" type="button" id="demoReplayBtn">示例动作 3D 演示</button>
   <p class="lead" style="margin-top:6px">不用上传视频，也能先看 360° 骨架、机位切换、相位时间轴和代偿红标。示例里故意做了膝内扣和重心偏移，阈值需教练审核。</p>
   <div class="move-pick" id="movePick">
-    <input type="search" id="moveSearch" placeholder="搜索动作：深蹲、rdl、gaofan…" autocomplete="off">
+    <input type="search" id="moveSearch" placeholder="搜索动作：杠铃上斜卧推、龙门架绳索Y举、rdl…" autocomplete="off">
     <div class="move-filters">
       <select id="movePattern" aria-label="按类型筛选"><option value="">全部类型</option></select>
       <select id="moveMuscle" aria-label="按肌群筛选"><option value="">全部肌群</option></select>
@@ -1542,7 +1554,7 @@ input[type="checkbox"]:checked::after { content: ""; width: 6px; height: 11px; b
       <button type="button" data-k="test" aria-pressed="true">体测</button>
       <button type="button" data-k="lift" aria-pressed="false">举铁</button>
     </div>
-    <input type="search" id="liveMoveSearch" placeholder="搜索：上斜哑铃卧推 / 高位下拉 / 划船" autocomplete="off">
+    <input type="search" id="liveMoveSearch" placeholder="搜索：杠铃上斜卧推 / 龙门架绳索Y举 / 高位下拉" autocomplete="off">
     <div class="move-filters">
       <select id="liveMovePattern" aria-label="实时动作类型"><option value="">全部类型</option></select>
     </div>
@@ -1656,11 +1668,11 @@ input[type="checkbox"]:checked::after { content: ""; width: 6px; height: 11px; b
       <div class="board" id="board"></div>
       <div id="playerWrap" style="margin-top:14px">
         <div class="replay-modes" id="replayModes" role="group" aria-label="回放布局">
-          <button type="button" data-mode="split" aria-pressed="true">联动分屏</button>
-          <button type="button" data-mode="pip" aria-pressed="false">3D 主视角</button>
-          <button type="button" data-mode="video" aria-pressed="false">原片主视角</button>
+          <button type="button" data-mode="video" aria-pressed="true">原视频标错</button>
+          <button type="button" data-mode="pip" aria-pressed="false">3D 多视角</button>
+          <button type="button" data-mode="split" aria-pressed="false">同屏对照</button>
         </div>
-        <div class="replay-stage" id="replayStage" data-mode="split">
+        <div class="replay-stage" id="replayStage" data-mode="video">
           <div class="stage replay-pane replay-video">
             <div class="framebox">
               <video id="playVideo" playsinline muted preload="auto"></video>

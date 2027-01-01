@@ -1220,15 +1220,25 @@
     const blocks = (tl.phases || []).map(p => `<i class="ph ${esc(p.kind)}" style="left:${x(p.start)}%;width:${Math.max(0.6, x(p.end) - x(p.start))}%" title="${esc(p.label)}"></i>`).join("");
     const marks = (tl.events || []).map((e, k) => `<button type="button" class="mk ${e.red ? "red" : ""}" data-k="${k}" style="left:${x(e.frame)}%" aria-label="${esc(e.label)}"></button>`).join("");
     trk.innerHTML = `${blocks}${marks}<b class="hd" id="phaseHead"></b>`;
-    trk.querySelectorAll(".mk").forEach(btn => btn.onclick = ev => {
-      ev.stopPropagation();
-      const e = tl.events[Number(btn.dataset.k)];
-      if (!e) return;
-      gotoFrame(e.frame);
-      if ($("phaseWhy")) $("phaseWhy").textContent = e.red ? (`第 ${e.frame + 1} 帧：${e.why || e.label}`) : (`第 ${e.frame + 1} 帧：${e.label}`);
+    trk.querySelectorAll(".mk").forEach(btn => {
+      const jump = ev => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const e = tl.events[Number(btn.dataset.k)];
+        if (!e) return;
+        gotoFrame(e.frame);
+        if (e.red) {
+          document.querySelectorAll(".speed button").forEach(x => x.setAttribute("aria-pressed", x.dataset.rate === "0.5" || (!document.querySelector('.speed [data-rate="0.5"]') && x.dataset.rate === "0.25")));
+          if (!S.demo) { pv.pause(); pv.playbackRate = 0.5; }
+        }
+        if ($("phaseWhy")) $("phaseWhy").textContent = e.red ? (`第 ${e.frame + 1} 帧：${e.why || e.label}`) : (`第 ${e.frame + 1} 帧：${e.label}`);
+      };
+      btn.addEventListener("pointerdown", jump);
+      btn.onclick = jump;
     });
   }
   function phaseSeek(e) {
+    if (e.target && e.target.closest && e.target.closest(".mk")) return;
     const trk = $("phaseTrk"); if (!trk || !S.N) return;
     const b = trk.getBoundingClientRect();
     const t = clamp01((e.clientX - b.left) / Math.max(1, b.width));
@@ -1267,6 +1277,14 @@
     octx.clearRect(0, 0, ov.width, ov.height);
     if (S.demo) drawSynthFrame(i);
     else drawOverlay(octx, poseAt(i), { scale: ov.width / S.W, bar: S.bar, i, contactSide: contactByFrame && contactByFrame.get(i), air: S.action === "general" && S.result.series && S.result.series.air && S.result.series.air[i] });
+    if (window.REPLAY3D && REPLAY3D.drawVideoFaults) {
+      const evs = ((S.timeline && S.timeline.events) || []).filter(e => e.red && Math.abs((e.frame || 0) - i) <= 1);
+      const faults = evs.map(e => ({ why: e.why || e.label, joint: e.hits && e.hits[0] && e.hits[0].joint }));
+      if (!faults.length && S.symSeq && S.symSeq.frames && S.symSeq.frames[i] && S.symSeq.frames[i].flags) {
+        S.symSeq.frames[i].flags.forEach(f => faults.push({ why: f.text, joint: f.joint }));
+      }
+      REPLAY3D.drawVideoFaults(octx, poseAt(i), faults, { scale: ov.width / (S.W || ov.width) });
+    }
     $("playScrub").value = i;
     $("playHead").style.left = (S.N > 1 ? i / (S.N - 1) * 100 : 0) + "%";
     $("frameInfo").textContent = `第 ${i + 1} 帧，共 ${S.N} 帧`;
@@ -1303,6 +1321,9 @@
     bindReplayUi();
     renderPhaseTimeline();
     if ($("replayStage")) $("replayStage").classList.toggle("demo", !!S.demo);
+    const defaultMode = window.innerWidth < 900 ? "video" : "split";
+    if ($("replayStage")) $("replayStage").dataset.mode = defaultMode;
+    if ($("replayModes")) $("replayModes").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.mode === defaultMode));
     cam3d = window.REPLAY3D ? REPLAY3D.camFromPreset("original") : null;
     camGoal = cam3d; camAnim = 0;
     if ($("camPills")) $("camPills").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.cam === "original"));
@@ -2459,6 +2480,8 @@
     LV.smoother = window.MOVES ? MOVES.Smoother({ explosive: LV.drill === "cmj" || (MOVES.byId(LV.drill) && MOVES.byId(LV.drill).pattern === "olympic") }) : LIVE.Smoother();
     LV.running = true; LV.t0 = performance.now(); LV.n = 0; LV.fpsT = LV.t0; LV.fpsN = 0; LV.lastReps = 0; LV.lastSpoken = "";
     LV.clip = []; LV.lastClipT = -1; LV.replay = null; LV.lastResult = null;
+    LV.clipBuf = window.LIFT && LIFT.makeClipBuf ? LIFT.makeClipBuf(360) : { frames: [], stride: 1, tick: 0, cap: 360, lastT: -1 };
+    LV.snaps = []; startLiveRecord();
     const step = () => {
       if (!LV.running) return;
       liveFrame(lm, cam);
@@ -2490,7 +2513,7 @@
     LV.lastLm = sm;
     const st = LV.session.push(sm, t);
     LV.fpsN++; if (now - LV.fpsT > 1000) { LV.fps = LV.fpsN * 1000 / (now - LV.fpsT); LV.fpsN = 0; LV.fpsT = now; $("liveFps").textContent = `识别 ${LV.fps.toFixed(0)} 帧/秒${LV.fps < 15 ? "（偏低：跳高、步频误差会变大）" : ""}`; }
-    if (LV.liftMode) pushLiveClip(sm, LV.world, t, st);
+    if (LV.liftMode) { LV.clipW = W; LV.clipH = H; pushLiveClip(sm, LV.world, t, st); }
     if (LV.liftMode) {
       const lines = (st.hud && st.hud.length) ? st.hud : (window.LIFT && LIFT.hudLines ? LIFT.hudLines(st.cfg, st.feat) : []);
       $("liveReps").textContent = String(st.reps || 0);
@@ -2544,12 +2567,43 @@
     g.fillStyle = "#E7A183";
     for (const i of [11, 12, 23, 24, 25, 26, 27, 28]) { const p = f[i]; if (p && p[2] >= 0.5) { g.beginPath(); g.arc(p[0], p[1], lw * 1.4, 0, Math.PI * 2); g.fill(); } }
   }
-  function stopLive(showSum) {
+  function pickLiveMime() {
+    if (!window.MediaRecorder) return "";
+    const cands = ["video/mp4", "video/webm;codecs=vp8", "video/webm"];
+    return cands.find(t => { try { return MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t); } catch (e) { return false; } }) || "";
+  }
+  function startLiveRecord() {
+    LV.recChunks = []; LV.recorder = null;
+    if (LV.recBlobUrl) { try { URL.revokeObjectURL(LV.recBlobUrl); } catch (e) { /* 忽略 */ } LV.recBlobUrl = null; }
+    if (!LV.stream || !window.MediaRecorder) return;
+    try {
+      const mime = pickLiveMime();
+      LV.recorder = mime ? new MediaRecorder(LV.stream, { mimeType: mime }) : new MediaRecorder(LV.stream);
+      LV.recorder.ondataavailable = e => { if (e.data && e.data.size) LV.recChunks.push(e.data); };
+      LV.recorder.start(250);
+    } catch (e) { LV.recorder = null; }
+  }
+  function finishLiveRecord() {
+    return new Promise(resolve => {
+      const rec = LV.recorder;
+      if (!rec || rec.state === "inactive") { resolve(LV.recBlobUrl || null); return; }
+      rec.onstop = () => {
+        try {
+          const blob = new Blob(LV.recChunks || [], { type: rec.mimeType || "video/webm" });
+          if (blob.size) LV.recBlobUrl = URL.createObjectURL(blob);
+        } catch (e) { /* 忽略 */ }
+        resolve(LV.recBlobUrl || null);
+      };
+      try { rec.stop(); } catch (e) { resolve(LV.recBlobUrl || null); }
+    });
+  }
+  async function stopLive(showSum) {
     const wasRunning = LV.running;
     LV.running = false;
     const cam = $("liveCam");
     if (LV.vfc && cam.cancelVideoFrameCallback) cam.cancelVideoFrameCallback(LV.vfc);
     cancelAnimationFrame(LV.raf);
+    const recUrl = wasRunning ? await finishLiveRecord() : LV.recBlobUrl;
     if (LV.stream) { LV.stream.getTracks().forEach(tr => tr.stop()); LV.stream = null; }
     cam.srcObject = null;
     $("liveStart").textContent = "开始"; $("liveHud").hidden = true; $("liveIdle").hidden = false; $("liveIdle").textContent = "点“开始”打开摄像头";
@@ -2559,31 +2613,53 @@
     if (showSum && wasRunning && LV.session) {
       if (LV.liftMode) {
         const r = LV.session.result ? LV.session.result() : LV.session.forceSettle();
-        renderLiveLiftSummary(r, true);
+        renderLiveLiftSummary(r, true, recUrl);
       } else renderLiveSummary(LV.session.summary(), true);
     }
   }
   function copyLm(lm) { return lm ? lm.map(p => (p ? p.slice() : p)) : null; }
   function pushLiveClip(lm, world, t, st) {
     if (!lm) return;
-    if (LV.lastClipT >= 0 && t - LV.lastClipT < 1 / 12) return;
-    LV.lastClipT = t;
     const tags = [];
     if (st && st.faults && st.faults.length) tags.push(st.faults[st.faults.length - 1].key);
-    LV.clip.push({ t, lm: copyLm(lm), world: copyLm(world), tags, reps: st && st.reps || 0 });
-    if (LV.clip.length > 240) LV.clip.shift();
+    const frame = { t, lm: copyLm(lm), world: copyLm(world), tags, reps: st && st.reps || 0 };
+    if (window.LIFT && LIFT.pushAdaptiveClip) {
+      if (!LV.clipBuf) LV.clipBuf = LIFT.makeClipBuf(360);
+      LIFT.pushAdaptiveClip(LV.clipBuf, frame, 1 / 12);
+      LV.clip = LV.clipBuf.frames;
+    } else {
+      if (LV.lastClipT >= 0 && t - LV.lastClipT < 1 / 12) return;
+      LV.lastClipT = t;
+      LV.clip.push(frame);
+      while (LV.clip.length > 360) {
+        const last = LV.clip[LV.clip.length - 1];
+        LV.clip = LV.clip.filter((_, i) => i % 2 === 0);
+        if (LV.clip[LV.clip.length - 1] !== last) LV.clip.push(last);
+      }
+    }
+    if (!LV.recorder && LV.snaps && LV.snaps.length < 80 && (!LV.snaps.length || t - LV.snaps[LV.snaps.length - 1].t >= 0.45)) {
+      try {
+        const cam = $("liveCam");
+        if (cam && cam.videoWidth) {
+          const c = document.createElement("canvas"); c.width = 180; c.height = 320;
+          c.getContext("2d").drawImage(cam, 0, 0, 180, 320);
+          LV.snaps.push({ t, url: c.toDataURL("image/jpeg", 0.5) });
+        }
+      } catch (e) { /* 忽略 */ }
+    }
   }
   function liveClipPack(result) {
     const pose = (LV.clip || []).map(f => f.lm);
     const world = (LV.clip || []).map(f => f.world);
     const times = (LV.clip || []).map(f => f.t);
-    if (window.LIFT && LIFT.liveReplayPack) return LIFT.liveReplayPack(pose, world, result, { times, srcFps: 12, fps: 12, cap: 240, W: 360, H: 640 });
-    return { pose, world, timeline: { events: [], redCount: 0, phases: [] }, n: pose.length, fps: 12 };
+    if (window.LIFT && LIFT.liveReplayPack) return LIFT.liveReplayPack(pose, world, result, { times, srcFps: 12, fps: 12, cap: 360, W: 360, H: 640 });
+    return { pose, world, timeline: { events: [], redCount: 0, phases: [] }, n: pose.length, fps: 12, times };
   }
-  function renderLiveLiftSummary(r, canSave) {
+  function renderLiveLiftSummary(r, canSave, recUrl) {
     const name = (window.MOVES && MOVES.byId(LV.drill) && MOVES.byId(LV.drill).name) || (r && r.name) || LV.drill;
     const pack = liveClipPack(r);
-    LV.lastResult = r; LV.replay = { pack, i: 0, cam: window.REPLAY3D ? REPLAY3D.camFromPreset("front") : null, playing: 0 };
+    const liveMode = window.innerWidth < 900 ? "video" : "split";
+    LV.lastResult = r; LV.replay = { pack, i: 0, cam: window.REPLAY3D ? REPLAY3D.camFromPreset("front") : null, playing: 0, recUrl: recUrl || LV.recBlobUrl || null, mode: liveMode };
     const hint = r.complementary && r.complementary.text ? r.complementary.text : "";
     const badge = r.viewBadge || (r.detectedView === "front" ? "已按正面视角分析" : r.detectedView === "side" ? "已按侧面视角分析" : "");
     $("liveSummary").innerHTML = `<div class="live-sum live-lift" id="liveLiftSum">
@@ -2601,8 +2677,20 @@
       <h4>下一组直接改法</h4><ol class="cues">${(r.nextCues || []).map(x => `<li>${esc(x)}</li>`).join("")}</ol>
       ${hint ? `<p class="lead" style="font-size:13px;margin-top:10px">${esc(hint)}</p>` : ""}
       <div class="live-replay" id="liveReplay">
-        <h4>3D 骨架回放</h4>
-        <div class="replay-3d"><canvas id="liveSkel3d" width="640" height="360" aria-label="实时举铁 3D 骨架回放"></canvas></div>
+        <h4>原视频标错回放</h4>
+        <div class="replay-modes" id="liveReplayModes" role="group" aria-label="回放布局">
+          <button type="button" data-mode="video" aria-pressed="${LV.replay.mode === "video"}">原视频标错</button>
+          <button type="button" data-mode="3d" aria-pressed="${LV.replay.mode === "3d"}">3D 多视角</button>
+          <button type="button" data-mode="split" aria-pressed="${LV.replay.mode === "split"}">同屏对照</button>
+        </div>
+        <div class="live-replay-stage" id="liveReplayStage" data-mode="${LV.replay.mode}">
+          <div class="live-video-wrap">
+            <video id="liveReplayVideo" playsinline muted preload="auto"></video>
+            <canvas id="liveReplaySnap" width="360" height="640"></canvas>
+            <canvas id="liveFaultOv" width="360" height="640"></canvas>
+          </div>
+          <div class="replay-3d"><canvas id="liveSkel3d" width="640" height="360" aria-label="实时举铁 3D 骨架回放"></canvas></div>
+        </div>
         <div class="cam-pills" id="liveCamPills" role="group" aria-label="3D 机位">
           <button type="button" data-cam="free">自由</button>
           <button type="button" data-cam="front" aria-pressed="true">正面</button>
@@ -2612,7 +2700,7 @@
         </div>
         <div class="phase-tl">
           <div class="trk" id="livePhaseTrk" role="slider" aria-label="代偿时间轴" tabindex="0"></div>
-          <p class="phase-why" id="livePhaseWhy">拖动 3D 画面可旋转；红点是对称下降、耸肩或晃动的那一帧。</p>
+          <p class="phase-why" id="livePhaseWhy">红点是真正出现代偿的那一帧。点按会跳到原视频对应画面，并标出问题关节。</p>
         </div>
         <input type="range" id="livePlayScrub" min="0" max="${Math.max(0, (pack.n || 1) - 1)}" value="0" aria-label="回放帧" style="width:100%;margin-top:8px">
       </div>
@@ -2629,6 +2717,59 @@
   function bindLiveReplay() {
     const cv = $("liveSkel3d"); if (!cv || !window.REPLAY3D || !LV.replay) return;
     const ctx = cv.getContext("2d");
+    const vid = $("liveReplayVideo"), snap = $("liveReplaySnap"), fov = $("liveFaultOv");
+    if (vid && LV.replay.recUrl) { vid.hidden = false; vid.src = LV.replay.recUrl; if (snap) snap.hidden = true; }
+    else if (vid) vid.hidden = true;
+    const drawVideo = i => {
+      const R = LV.replay; if (!R || !R.pack) return;
+      const pose = R.pack.pose[i];
+      const evs = ((R.pack.timeline && R.pack.timeline.events) || []).filter(e => e.red && Math.abs((e.frame || 0) - i) <= 1);
+      const faults = evs.map(e => ({ why: e.why || e.label }));
+      const noVideo = !vid || vid.hidden || !LV.replay.recUrl;
+      if (snap && noVideo && LV.snaps && LV.snaps.length) {
+        const t = (R.pack.times && R.pack.times[i]) || (i / (R.pack.fps || 12));
+        let best = LV.snaps[0];
+        LV.snaps.forEach(s => { if (Math.abs(s.t - t) < Math.abs(best.t - t)) best = s; });
+        const img = new Image();
+        img.onload = () => {
+          snap.hidden = false; snap.width = img.width; snap.height = img.height;
+          snap.getContext("2d").drawImage(img, 0, 0);
+        };
+        img.src = best.url;
+      } else if (snap && noVideo && pose) {
+        snap.hidden = false;
+        snap.width = LV.clipW || 400; snap.height = LV.clipH || 640;
+        const g = snap.getContext("2d");
+        g.fillStyle = "#111111"; g.fillRect(0, 0, snap.width, snap.height);
+        g.lineCap = "round"; g.lineWidth = Math.max(4, snap.width / 90);
+        g.strokeStyle = "rgba(242,237,228,0.92)";
+        for (const [a, b] of BONES) {
+          const p = pose[a], q = pose[b];
+          if (!p || !q || (p[2] != null && p[2] < 0.5) || (q[2] != null && q[2] < 0.5)) continue;
+          g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.stroke();
+        }
+        g.fillStyle = "#E7A183";
+        [11, 12, 23, 24, 25, 26, 27, 28].forEach(k => { const p = pose[k]; if (p) { g.beginPath(); g.arc(p[0], p[1], Math.max(5, snap.width / 70), 0, Math.PI * 2); g.fill(); } });
+      }
+      if (fov) {
+        const host = (vid && !vid.hidden) ? vid : snap;
+        const cssW = (host && host.clientWidth) || 320, cssH = (host && host.clientHeight) || 240;
+        const dpr = window.devicePixelRatio || 1;
+        fov.width = Math.round(cssW * dpr); fov.height = Math.round(cssH * dpr);
+        const fctx = fov.getContext("2d");
+        fctx.clearRect(0, 0, fov.width, fov.height);
+        const srcW = (vid && !vid.hidden && vid.videoWidth) || LV.clipW || (snap && snap.width) || 360;
+        const srcH = (vid && !vid.hidden && vid.videoHeight) || LV.clipH || (snap && snap.height) || 640;
+        const sx = pose && pose[11] ? fov.width / srcW : 1;
+        const sy = pose && pose[11] ? fov.height / srcH : 1;
+        const scaled = pose && Math.abs(sx - sy) > 0.02 ? pose.map(p => p ? [p[0] * sx, p[1] * sy, p[2]] : p) : pose;
+        REPLAY3D.drawVideoFaults(fctx, scaled, faults, { scale: Math.abs(sx - sy) > 0.02 ? 1 : sx });
+      }
+      if (vid && !vid.hidden && R.pack.n > 1 && isFinite(vid.duration) && vid.duration > 0) {
+        const t = (i / (R.pack.n - 1)) * vid.duration;
+        if (Math.abs((vid.currentTime || 0) - t) > 0.04) try { vid.currentTime = t; } catch (e) { /* 忽略 */ }
+      }
+    };
     const draw = () => {
       const R = LV.replay; if (!R || !R.pack) return;
       const i = Math.max(0, Math.min((R.pack.n || 1) - 1, R.i || 0));
@@ -2639,9 +2780,16 @@
       const pose = R.pack.pose[i];
       const sym = REPLAY3D.frameSymmetry(world, pose);
       REPLAY3D.renderFrame(ctx, world, R.cam, { symmetry: sym, callouts: true });
+      drawVideo(i);
       if ($("livePlayScrub")) $("livePlayScrub").value = i;
     };
     const seek = i => { LV.replay.i = i; draw(); };
+    if ($("liveReplayModes")) $("liveReplayModes").querySelectorAll("button").forEach(b => b.onclick = () => {
+      $("liveReplayModes").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b));
+      if ($("liveReplayStage")) $("liveReplayStage").dataset.mode = b.dataset.mode;
+      LV.replay.mode = b.dataset.mode;
+      draw();
+    });
     const tl = LV.replay.pack.timeline || { events: [], n: LV.replay.pack.n };
     const trk = $("livePhaseTrk");
     if (trk) {
@@ -2650,14 +2798,21 @@
       const blocks = (tl.phases || []).map(p => `<i class="ph ${esc(p.kind)}" style="left:${x(p.start)}%;width:${Math.max(0.6, x(p.end) - x(p.start))}%"></i>`).join("");
       const marks = (tl.events || []).map((e, k) => `<button type="button" class="mk ${e.red ? "red" : ""}" data-k="${k}" style="left:${x(e.frame)}%" aria-label="${esc(e.why || e.label)}"></button>`).join("");
       trk.innerHTML = `${blocks}${marks}<b class="hd" id="livePhaseHead"></b>`;
-      trk.querySelectorAll(".mk").forEach(btn => btn.onclick = ev => {
-        ev.stopPropagation();
-        const e = tl.events[Number(btn.dataset.k)];
-        if (!e) return;
-        seek(e.frame);
-        if ($("livePhaseWhy")) $("livePhaseWhy").textContent = e.red ? (`第 ${e.frame + 1} 帧：${e.why || e.label}`) : (`第 ${e.frame + 1} 帧：${e.label}`);
+      trk.querySelectorAll(".mk").forEach(btn => {
+        const jump = ev => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          const e = tl.events[Number(btn.dataset.k)];
+          if (!e) return;
+          seek(e.frame);
+          if (vid && !vid.hidden) { try { vid.pause(); vid.playbackRate = 0.5; } catch (err) { /* 忽略 */ } }
+          if ($("livePhaseWhy")) $("livePhaseWhy").textContent = e.red ? (`第 ${e.frame + 1} 帧：${e.why || e.label}`) : (`第 ${e.frame + 1} 帧：${e.label}`);
+        };
+        btn.addEventListener("pointerdown", jump);
+        btn.onclick = jump;
       });
       const phaseSeek = e => {
+        if (e.target && e.target.closest && e.target.closest(".mk")) return;
         const b = trk.getBoundingClientRect();
         const t = Math.max(0, Math.min(1, (e.clientX - b.left) / Math.max(1, b.width)));
         seek(Math.round(t * n));
@@ -2780,7 +2935,7 @@
     $("liveDel").onclick = async () => { if (!confirm("删除这条记录？删除后无法恢复。")) return; await dbDel("analyses", rec.id); toast("已删除"); show("home"); };
   }
   $("liveStart").onclick = startLive;
-  $("liveFlip").onclick = async () => { LV.facing = LV.facing === "user" ? "environment" : "user"; if (LV.running) { stopLive(false); await startLive(); } else toast(LV.facing === "user" ? "已切换到前置镜头" : "已切换到后置镜头"); };
+  $("liveFlip").onclick = async () => { LV.facing = LV.facing === "user" ? "environment" : "user"; if (LV.running) { await stopLive(false); await startLive(); } else toast(LV.facing === "user" ? "已切换到前置镜头" : "已切换到后置镜头"); };
   $("liveVoice").onclick = () => { LV.voice = !LV.voice; $("liveVoice").setAttribute("aria-pressed", LV.voice); $("liveVoice").textContent = "语音：" + (LV.voice ? "开" : "关"); if (!LV.voice && "speechSynthesis" in window) speechSynthesis.cancel(); };
   if ($("goLive")) $("goLive").onclick = () => openLive();
   document.addEventListener("visibilitychange", () => { if (document.hidden && LV.running) stopLive(true); });
@@ -3040,8 +3195,13 @@
       <p class="fit-note">${esc(causal.principle || "疼痛部位不是问题部位。先查相邻关节和腔体对位。")}</p>
       <div class="fit-chips" id="fitPain">${window.METHOD ? Object.entries(METHOD.PAINS).map(([k, n]) => `<button type="button" data-k="${k}" aria-pressed="${(p.pains || []).includes(k)}">${esc(n)}</button>`).join("") : ""}</div>
       ${causal.items && causal.items.length ? `<div class="fit-card"><h3>先查哪里</h3>${causal.items.map(x => `<p><b>${esc(x.pain)}</b>　${esc(x.root)}</p>`).join("")}</div>` : ""}
-      ${corr.anatomy.length ? `<div class="fit-card"><h3>紧张与薄弱（训练参考）</h3><ul>${corr.anatomy.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>
-        <div class="fit-card"><h3>纠正与激活（将写入热身）</h3><p class="fit-note">顺序：呼吸扩张与肩胛下角贴合 → 弱侧激活 → 再加载。贴合是下角贴住肋骨，不是夹紧肩胛。</p><ul>${corr.drills.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
+      ${corr.anatomy.length ? `<div class="fit-card"><h3>紧张与薄弱（训练参考）</h3><ul>${corr.anatomy.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
+      ${(() => { const cycle = FITNESS.postureCycle ? FITNESS.postureCycle(p, labels, new Date()) : null; return cycle ? `<div class="fit-card" id="fitPostureCycle"><h3>体态周期　第 ${cycle.week} / ${cycle.weeks} 周</h3>
+        <p><b>${esc(cycle.phaseWeeks)}　${esc(cycle.phaseName)}</b></p>
+        <p>本周重点：${(cycle.thisWeekFocus || []).map(esc).join("；")}</p>
+        <p class="fit-note">${cycle.later && cycle.later.length ? "后续阶段：" + cycle.later.map(esc).join("　") : "本周期最后阶段：把纠正整合进正式动作。"}</p>
+        <p class="fit-note">训练前热身只保留 2–3 个对应当天动作的练习，约 5–8 分钟，不会把全部纠正动作堆进一次热身。</p>
+        <p><b>${esc(cycle.session.title)}</b></p><ul>${(cycle.session.drills || []).map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""; })()}
       ${an && an.ratios ? `<div class="fit-card"><h3>身材力学画像</h3>
         <p>股骨/躯干 ${an.ratios.femurTorso ?? "–"}　股骨/胫骨 ${an.ratios.femurTibia ?? "–"}　臂长/躯干 ${an.ratios.armTorso ?? "–"}</p>
         <p>${esc(mech && mech.summary || "")}</p>
@@ -3180,10 +3340,17 @@
       <div class="fit-ready">${[["train","训练状态"],["sleep","睡眠"],["appetite","食欲"],["mood","情绪"],["neat","日常活动"]].map(([k, n]) => `<label>${n}<select data-ready="${k}"><option value="" ${!(Number((p.readiness || {})[k]) >= 1) ? "selected" : ""}>未记</option>${[1,2,3,4,5].map(v => `<option value="${v}" ${Number((p.readiness || {})[k]) === v ? "selected" : ""}>${v}</option>`).join("")}</select></label>`).join("")}</div>
       <p class="fit-note">${esc(ready && ready.text || "")}</p>
       <button class="btn sm" id="fitReadySave" type="button">保存今日状态</button></div>`;
-    box.innerHTML = head + readyCard + W.notes.map(n => `<p class="fit-note">${esc(n)}</p>`).join("") + W.days.map(d => `
+    const cycle = W.postureCycle || (FITNESS.postureCycle ? FITNESS.postureCycle(p, W.labels, new Date()) : null);
+    const cycleCard = cycle ? `<div class="fit-card" id="fitPostureCycle"><h3>体态周期　第 ${cycle.week} / ${cycle.weeks} 周</h3>
+      <p><b>${esc(cycle.phaseWeeks)}　${esc(cycle.phaseName)}</b></p>
+      <p>本周重点：${(cycle.thisWeekFocus || []).map(esc).join("；")}</p>
+      <p class="fit-note">${cycle.later && cycle.later.length ? "后续阶段：" + cycle.later.map(esc).join("　") : "本周期最后阶段：把纠正整合进正式动作。"}</p>
+      <p class="fit-note">${esc(cycle.note || "")}</p>
+      <p><b>${esc(cycle.session.title)}</b></p><ul>${(cycle.session.drills || []).map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : "";
+    box.innerHTML = head + readyCard + cycleCard + W.notes.map(n => `<p class="fit-note">${esc(n)}</p>`).join("") + W.days.map(d => `
       <article class="fit-card">
         <h3>${esc(d.day)}　${esc(d.parts)}${d.rest ? "" : "　" + (d.carb === "high" ? "高碳" : d.carb === "low" ? "低碳" : "中碳")}</h3>
-        <p>热身激活</p><ul>${(d.warm || []).map(x => `<li>${esc(x)}</li>`).join("")}</ul>
+        <p>热身激活${d.warmMin ? "　约 " + d.warmMin + " 分钟" : ""}</p><ul>${(d.warm || []).map(x => `<li>${esc(x)}</li>`).join("")}</ul>
         ${(d.main || []).map(m => `<div class="fit-move"><b>${esc(m.name)}</b><div class="cue">${esc(m.muscles)}</div><div class="sch">${esc(m.scheme)}</div><div class="cue">${esc(m.cue)}</div>
           ${m.reason ? `<div class="cue">${esc(m.reason)}</div>` : ""}
           ${m.alts && m.alts.length ? `<div class="fit-swap"><select data-date="${d.date}" data-from="${m.from}">${m.alts.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join("")}</select><button class="btn sm" data-swap="${d.date}" data-from="${m.from}">替换</button></div>` : ""}
@@ -3272,7 +3439,7 @@
       </div>
       <div class="fit-card"><h3>每日目标</h3>
         <p>${D.calorieMode === "formula" ? `基础代谢 ${D.bmr} kcal　维持 ${D.tdee} kcal　` : ""}目标 ${D.target} kcal　周均 ${D.weekAvg} kcal</p>
-        <p>蛋白质 ${D.proteinG} g/天${D.calorieMode === "formula" ? `（${D.proteinPerKg} g/kg）` : "　碳蛋脂约 5:3:2"}${D.extraKcal ? "　已按周校准 " + (D.extraKcal > 0 ? "+" : "") + D.extraKcal + " kcal" : ""}</p>
+        <p>蛋白质 ${D.proteinG} g/天${D.calorieMode === "formula" ? `（${D.proteinPerKg} g/kg）` : "　碳蛋脂约 5:3:2"}${D.proteinCapped ? "　已按热量上限封顶" : ""}${D.extraKcal ? "　已按周校准 " + (D.extraKcal > 0 ? "+" : "") + D.extraKcal + " kcal" : ""}</p>
         <div class="row fit-kcal"><label for="fitAdj">热量微调</label><input class="n" id="fitAdj" type="range" min="-200" max="200" step="25" value="${p.calorieAdjust || 0}"><span class="n" id="fitAdjN">${p.calorieAdjust || 0}</span></div>
       </div>
       <div class="fit-card" id="fitMealHead"><h3>今日配餐　${esc(day.carbName)}</h3>
@@ -4005,12 +4172,12 @@
     fillPatternSelect($("movePattern"), true);
     fillPatternSelect($("customPattern"), false);
     const muscles = ["股四头", "臀", "腘绳", "胸", "背", "肩", "核心", "肱"];
-    const equips = ["杠铃", "哑铃", "徒手", "绳索", "弹力"];
+    const equips = ["杠铃", "哑铃", "徒手", "绳索", "龙门架", "史密斯", "固定器械", "弹力"];
     if ($("moveMuscle") && $("moveMuscle").options.length < 3) $("moveMuscle").innerHTML = `<option value="">全部肌群</option>` + muscles.map(x => `<option value="${x}">${x}</option>`).join("");
     if ($("moveEquip") && $("moveEquip").options.length < 3) $("moveEquip").innerHTML = `<option value="">全部器械</option>` + equips.map(x => `<option value="${x}">${x}</option>`).join("");
     const q = $("moveSearch") ? $("moveSearch").value : "";
     const list = MOVES.search(q, { pattern: $("movePattern") && $("movePattern").value, muscle: $("moveMuscle") && $("moveMuscle").value, equip: $("moveEquip") && $("moveEquip").value });
-    $("moveList").innerHTML = list.slice(0, 80).map(m => `<button type="button" data-id="${esc(m.id)}" aria-pressed="${m.id === S.moveId}"><b>${esc(m.name)}</b><small>${esc(m.patternName)}　${esc(m.muscles || "")}　${esc(m.viewName)}</small></button>`).join("") || `<p class="lead" style="padding:12px">没有匹配的动作</p>`;
+    $("moveList").innerHTML = list.slice(0, 160).map(m => `<button type="button" data-id="${esc(m.id)}" aria-pressed="${m.id === S.moveId}"><b>${esc(m.name)}</b><small>${esc(m.patternName)}　${esc(m.muscles || "")}　${esc(m.viewName)}</small></button>`).join("") || `<p class="lead" style="padding:12px">没有匹配的动作</p>`;
     $("moveList").querySelectorAll("button[data-id]").forEach(b => b.onclick = () => pickMove(b.dataset.id));
     const cur = MOVES.byId(S.moveId);
     if ($("moveNow")) $("moveNow").textContent = cur ? `当前：${cur.name}　${cur.patternName}` : "请选择动作";
@@ -4054,7 +4221,7 @@
     $("liveMoveList").hidden = !searching;
     if (!searching) return;
     const list = MOVES.search(q, { pattern: $("liveMovePattern") && $("liveMovePattern").value });
-    $("liveMoveList").innerHTML = list.slice(0, 60).map(m => `<button type="button" data-id="${esc(m.id)}" aria-pressed="${m.id === LV.drill}"><b>${esc(m.name)}</b><small>${esc(m.patternName)}　${esc(m.viewName)}</small></button>`).join("") || `<p class="lead" style="padding:12px">没有匹配的动作</p>`;
+    $("liveMoveList").innerHTML = list.slice(0, 160).map(m => `<button type="button" data-id="${esc(m.id)}" aria-pressed="${m.id === LV.drill}"><b>${esc(m.name)}</b><small>${esc(m.patternName)}　${esc(m.viewName)}</small></button>`).join("") || `<p class="lead" style="padding:12px">没有匹配的动作</p>`;
     $("liveMoveList").querySelectorAll("button[data-id]").forEach(b => b.onclick = () => pickLiveDrill(b.dataset.id));
   }
   function renderMoveLayers() {
@@ -4163,6 +4330,8 @@
       await openLive("lateral");
       const demo = LIFT.demoFrontLateralSet({ reps: 13 });
       LV.drill = "lateral"; LV.liftMode = true; LV.clip = []; LV.lastClipT = -1;
+      LV.clipBuf = window.LIFT && LIFT.makeClipBuf ? LIFT.makeClipBuf(360) : null; LV.snaps = [];
+      LV.clipW = demo.W || 400; LV.clipH = demo.H || 640;
       const sess = LIFT.Session("lateral", { view: "front" });
       demo.frames.forEach((lm, i) => {
         const st = sess.push(lm, demo.times[i]);

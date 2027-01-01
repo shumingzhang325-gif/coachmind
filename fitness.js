@@ -399,7 +399,7 @@
       cue: "髋铰链稳住，把重量拉向下腹。", alts: ["row", "dbRow"] },
     { id: "machineRow", name: "固定器械划船", pattern: "hpull", muscles: "背阔、菱形肌", equip: ["pulldown"], risk: [],
       cue: "胸贴垫，肘向后拉，肩不耸。", alts: ["seatRow", "cableRow"] },
-    { id: "inclineBench", name: "上斜卧推", pattern: "hpress", muscles: "上胸、三角肌前束", equip: ["rack", "bench"], risk: ["shoulder"],
+    { id: "inclineBench", name: "杠铃上斜卧推", pattern: "hpress", muscles: "上胸、三角肌前束", equip: ["rack", "bench"], risk: ["shoulder"],
       cue: "凳面约 30°，肩胛贴凳，杠铃落到上胸。", alts: ["dbBench", "machineChest"] },
     { id: "cableFly", name: "龙门架夹胸", pattern: "hpress", muscles: "胸大肌", equip: ["cable"], risk: ["shoulder"],
       cue: "肘微屈固定，双手在胸前合拢。", alts: ["pecDeck", "dbBench"] },
@@ -680,7 +680,78 @@
     return { sets, reps, rir: `${rir[0]}–${rir[1]}`, rest, text: `${sets} × ${reps}　RIR ${rir[0]}–${rir[1]}　组间 ${rest} 秒` };
   }
 
-  function buildDay(slot, p, adapt, corr) {
+  function postureWeekIndex(p, today) {
+    const start = (p && p.planStart) || todayOf(today);
+    const days = Math.max(0, Math.round((parseYmd(todayOf(today)) - parseYmd(start)) / 864e5));
+    return Math.min(5, Math.floor(days / 7));
+  }
+  const POSTURE_PHASES = [
+    { id: 0, weeks: "第 1–2 周", title: "呼吸与松解重建", focus: ["侧后方肋骨扩张呼吸 6 次", "按紧张侧做胸肌或髋屈肌轻拉伸 2×30 秒"] },
+    { id: 1, weeks: "第 3–4 周", title: "肩胛贴合 / 骨盆稳定与弱侧激活", focus: ["肩胛下角贴合：墙滑或俯卧撑顶端 2×8", "弱侧臀桥或蚌式开合 2×8"] },
+    { id: 2, weeks: "第 5–6 周", title: "动作整合与防代偿加载", focus: ["面拉或 YTWL 2×8，先贴合再加载", "单腿站立保持骨盆中立 3×20 秒"] },
+  ];
+  function topPostureKeys(labels, limits) {
+    const rank = { notable: 2, mild: 1 };
+    const keys = Object.keys(labels || {}).filter(k => labels[k] && labels[k] !== "ok");
+    keys.sort((a, b) => (rank[labels[b]] || 0) - (rank[labels[a]] || 0));
+    Object.keys(limits || {}).forEach(k => { if (limits[k] && limits[k] !== "ok" && !keys.includes(k)) keys.push(k); });
+    return keys;
+  }
+  function postureCycle(raw, labels, today = new Date()) {
+    const p = raw && raw.weight_kg != null ? raw : sanitizeProfile(raw || {});
+    const labs = labels || applyManualLabels((p.posture && p.posture.labels) || {}, (p.posture && p.posture.manual) || {});
+    const limits = limitsOf(p);
+    const week = postureWeekIndex(p, today) + 1;
+    const phase = week <= 2 ? POSTURE_PHASES[0] : week <= 4 ? POSTURE_PHASES[1] : POSTURE_PHASES[2];
+    const keys = topPostureKeys(labs, limits);
+    const thisWeekFocus = phase.focus.slice(0, 2);
+    if (keys[0] === "apt" || keys[0] === "pelvicLateral" || keys[0] === "hinge") thisWeekFocus[1] = phase.id === 0 ? "半跪姿髋屈肌拉伸 2×30 秒/侧" : "骨盆中立呼吸 6 次";
+    if (keys[0] === "roundedShoulder" || keys[0] === "forwardHead" || keys[0] === "shoulder") thisWeekFocus[0] = phase.id === 0 ? "侧后方肋骨扩张呼吸 6 次" : "肩胛下角贴合：墙滑 2×8";
+    const later = POSTURE_PHASES.filter(x => x.id > phase.id).map(x => `${x.weeks}：${x.title}`);
+    const sessionDrills = phase.id === 0
+      ? ["侧后方肋骨扩张呼吸 6 次", "门框胸肌拉伸 2×30 秒", "半跪姿髋屈肌拉伸 2×30 秒/侧", "靠墙站立，呼气时肋骨回落 6 次"]
+      : phase.id === 1
+        ? ["肩胛下角贴合墙滑 2×8", "弱侧臀桥 2×8", "蚌式开合 2×12/侧", "死虫保持腰椎中立 2×6/侧"]
+        : ["面拉 2×12，先沉肩再拉", "YTWL 各 8 次", "单腿站立 3×20 秒", "臀桥顶端不挺腰 2×10"];
+    return {
+      week, weeks: 6, phase: phase.id, phaseName: phase.title, phaseWeeks: phase.weeks,
+      thisWeekFocus: thisWeekFocus.slice(0, 2), later, keys: keys.slice(0, 2),
+      session: { minutes: 12, title: "体态纠正专项（约 10–12 分钟）", drills: sessionDrills },
+      note: "训练前热身只做 2–3 个对应当天动作的练习，约 5–8 分钟。完整纠正放在专项里按周推进。",
+    };
+  }
+  function warmupForDay(slot, corr, limits, cycle) {
+    const pat = (slot && slot.pattern) || "";
+    const upper = /upper|push|chest|shoulder|arms|pull|back|full/.test(pat);
+    const lower = /lower|legs|full/.test(pat);
+    const keys = (corr && corr.keys) || [];
+    const L = limits || {};
+    const phase = cycle ? cycle.phase : 0;
+    const drills = [];
+    if (lower && !upper) {
+      if (L.ankle && L.ankle !== "ok") drills.push("踝关节松解：跪姿踝背屈 2×8/侧");
+      else drills.push(phase === 0 ? "骨盆中立呼吸 6 次" : "臀桥 2×12，保持腰椎中立");
+      if (L.hinge && L.hinge !== "ok") drills.push("臀桥 2×12，保持腰椎中立");
+      else if (keys.includes("apt") || keys.includes("pelvicLateral")) drills.push("半跪姿髋屈肌拉伸 2×30 秒/侧");
+      else drills.push("髋绕环 8 次/侧");
+    } else if (upper && !lower) {
+      drills.push(phase === 0 ? "侧后方肋骨扩张呼吸 6 次" : "肩胛下角贴合：墙滑或俯卧撑顶端 2×8");
+      if (L.shoulder && L.shoulder !== "ok") drills.push("胸椎伸展 2×6");
+      else if (keys.includes("roundedShoulder") || keys.includes("forwardHead") || keys.includes("unevenShoulder")) drills.push("面拉或弹力带面拉 2×12");
+      else drills.push("绕肩 8 次");
+    } else {
+      drills.push("侧后方肋骨扩张呼吸 6 次");
+      if (L.ankle && L.ankle !== "ok") drills.push("踝关节松解：跪姿踝背屈 2×8/侧");
+      else if (keys.includes("roundedShoulder")) drills.push("面拉或弹力带面拉 2×12");
+      else drills.push("肩胛下角贴合：墙滑 2×8");
+    }
+    if (drills.length < 3 && keys.includes("kneeValgus")) drills.push("蚌式开合 2×12/侧");
+    const uniq = [];
+    drills.forEach(d => { if (d && !uniq.includes(d)) uniq.push(d); });
+    return { drills: uniq.slice(0, 3), minutes: 6 };
+  }
+
+  function buildDay(slot, p, adapt, corr, cycle) {
     const ids = PATTERN_EX[slot.pattern] || [];
     const main = [];
     const mech = (p.anthro && p.anthro.profile) || (p.anthro && p.anthro.ratios ? mechProfile(p.anthro.ratios) : null);
@@ -709,12 +780,10 @@
       });
     });
     const ordered = M ? M.orderMain(main, byEx) : main;
-    const extraWarm = limitWarmup(limits);
-    const sequenced = (corr.drills || []).slice(0, 8);
-    const warm = ["先做呼吸与腔体对位，再加载。框架没有建立前不加重量。"].concat(sequenced, extraWarm, ["动态活动：绕肩、髋绕环、徒手深蹲 8 次"]);
+    const picked = warmupForDay(slot, corr, limits, cycle);
     return {
       dow: slot.dow, day: WEEKDAY[slot.dow], parts: slot.parts, carb: slot.carb, size: slot.size,
-      warm, main: ordered, notes: [],
+      warm: picked.drills, warmMin: picked.minutes, main: ordered, notes: [],
     };
   }
 
@@ -724,6 +793,7 @@
     const adapt = adaptOf(p, today);
     const labels = applyManualLabels((p.posture && p.posture.labels) || {}, (p.posture && p.posture.manual) || {});
     const corr = correctionsOf(labels, p);
+    const cycle = postureCycle(p, labels, today);
     const anthro = p.anthro || (p.posture && p.posture.anthro) || null;
     const limits = limitsOf(p);
     const start = p.planStart || todayOf(today);
@@ -736,7 +806,7 @@
       if (!slot) {
         days.push({ dow, day: WEEKDAY[dow], date: ymd(date), rest: true, parts: "休息", carb: "low", size: "rest", warm: ["轻松散步或拉伸 10–20 分钟"], main: [] });
       } else {
-        const d = buildDay(slot, p, adapt, corr);
+        const d = buildDay(slot, p, adapt, corr, cycle);
         d.date = ymd(date); d.rest = false;
         days.push(d);
       }
@@ -744,6 +814,7 @@
     const notes = [adapt.note, adapt.overload];
     p.injuries.forEach(k => notes.push(INJURIES[k].note));
     if (corr.drills.length) notes.push("纠正顺序：先呼吸扩张与肩胛下角贴合，再恢复弱侧发力，然后才加载。贴合不是夹紧肩胛。");
+    notes.push(`体态周期第 ${cycle.week} 周（${cycle.phaseWeeks}）：本周重点 ${cycle.thisWeekFocus.join("；")}。训练前热身不超过 3 个动作、约 ${cycle.session.minutes > 8 ? "5–8" : cycle.session.minutes} 分钟。`);
     if (corr.causal && corr.causal.notes.length) notes.push("疼痛部位不是问题部位。" + corr.causal.notes[0]);
     const tier = M ? M.liftTier(p) : null;
     if (tier) notes.push(`当前按「${tier.name}」安排：${tier.reason}`);
@@ -755,7 +826,7 @@
     const limitNames = Object.keys(LIMITS).filter(k => limits[k] && limits[k] !== "ok").map(k => LIMITS[k]);
     if (limitNames.length) notes.push("动作扫描提示：" + limitNames.join("、") + "。课表已按可用器械改动作，并写入对应热身。2D 视频筛查有误差，需教练现场确认。");
     notes.push("组次数、RIR 与休息是经验模板，需教练审核。疼痛、麻木或动作变形时停止该动作。");
-    return { ok: !err.length, errors: err, profile: p, adapt, labels, corrections: corr, anthro, limits, start, monday, days, notes };
+    return { ok: !err.length, errors: err, profile: p, adapt, labels, corrections: corr, anthro, limits, start, monday, days, notes, postureCycle: cycle };
   }
 
   function swapMove(plan, date, fromId, toId) {
@@ -778,6 +849,47 @@
   function proteinPerKg(p) {
     if (p.proteinPerKg) return p.proteinPerKg;
     return p.goal === "fatloss" ? 2.2 : p.goal === "recomp" ? 2.0 : 1.8;
+  }
+  function proteinTargetOf(p, target, fire) {
+    let g = fire && M && M.fireAimMacros
+      ? M.fireAimMacros(target, p.sex).protein
+      : Math.round((p.weight_kg || 0) * proteinPerKg(p));
+    const byKcal = Math.round(Math.max(1200, target) * 0.35 / 4);
+    const hi = Math.min(220, byKcal);
+    if (g > hi) g = hi;
+    if (p.weight_kg && !fire) {
+      const lo = Math.min(hi, Math.round(p.weight_kg * 1.6));
+      if (g < lo) g = lo;
+    }
+    return Math.max(80, Math.round(g));
+  }
+  function macrosLocked(kcal, proteinG, carbType, sex, fire) {
+    const pK = proteinG * 4;
+    let fatG;
+    if (fire && M && M.fireAimMacros) fatG = M.fireAimMacros(kcal, sex).fat;
+    else {
+      const fatPct = carbType === "high" ? 0.20 : carbType === "low" ? 0.35 : 0.28;
+      fatG = Math.round(kcal * fatPct / 9);
+    }
+    let carbG = Math.round((kcal - pK - fatG * 9) / 4);
+    if (carbG < 40) {
+      fatG = Math.max(20, Math.round((kcal - pK - 40 * 4) / 9));
+      carbG = Math.round((kcal - pK - fatG * 9) / 4);
+    }
+    const used = proteinG * 4 + Math.max(0, carbG) * 4 + Math.max(0, fatG) * 9;
+    return { kcal: Math.round(used), protein: proteinG, carb: Math.max(0, carbG), fat: Math.max(0, fatG) };
+  }
+  function rebalanceWeekKcal(days, target) {
+    for (let pass = 0; pass < 6; pass++) {
+      const avg = days.reduce((s, d) => s + d.kcal, 0) / 7;
+      const diff = target - avg;
+      if (Math.abs(diff) < 6) break;
+      const dC = diff > 0 ? Math.max(1, Math.round(diff / 4)) : Math.min(-1, Math.round(diff / 4));
+      days.forEach(d => {
+        d.carbG = Math.max(40, d.carbG + dC);
+        d.kcal = Math.round(d.protein * 4 + d.carbG * 4 + d.fat * 9);
+      });
+    }
   }
   function targetKcal(p, tdee) {
     let adj = 0;
@@ -814,11 +926,14 @@
     const extraKcal = clamp(Math.round(Number(opts && opts.extraKcal) || 0), -600, 600);
     const fire = p.calorieMode !== "formula" && M && M.fireAimBase;
     const base = fire ? M.fireAimBase(p) : null;
-    const target = (fire ? base.kcal : targetKcal(p, tdee)) + extraKcal + (p.calorieAdjust || 0);
-    const proteinG = fire ? M.fireAimMacros(target, p.sex).protein : Math.round(p.weight_kg * proteinPerKg(p));
+    // 公式模式的 calorieAdjust 已计入 targetKcal，这里不能再加一次
+    const target = (fire ? (base.kcal + (p.calorieAdjust || 0)) : targetKcal(p, tdee)) + extraKcal;
+    const rawProtein = fire && M.fireAimMacros ? M.fireAimMacros(target, p.sex).protein : Math.round(p.weight_kg * proteinPerKg(p));
+    const proteinG = proteinTargetOf(p, target, fire);
+    const proteinCapped = rawProtein !== proteinG;
     const types = W.days.map(d => d.carb || (d.rest ? "low" : "mid"));
     const nH = types.filter(t => t === "high").length, nL = types.filter(t => t === "low").length, nM = 7 - nH - nL;
-    // 让周均热量等于目标：高碳日上调、低碳日下调
+    // 让周均热量等于目标：高碳日上调、低碳日下调。蛋白质全周锁定，不随当天热量重算。
     const swing = 0.12;
     let highK = Math.round(target * (1 + swing)), lowK = Math.round(target * (1 - swing)), midK = target;
     const sum0 = nH * highK + nM * midK + nL * lowK;
@@ -827,15 +942,7 @@
     const days = W.days.map((d, i) => {
       const carb = types[i];
       const kcal0 = carb === "high" ? highK : carb === "low" ? lowK : midK;
-      const mac = fire ? (() => {
-        const m = M.fireAimMacros(kcal0, p.sex);
-        const fat = m.fat;
-        let carbG = m.carb;
-        if (carb === "high") carbG = Math.round(carbG * 1.12);
-        if (carb === "low") carbG = Math.round(carbG * 0.82);
-        const used = m.protein * 4 + carbG * 4 + fat * 9;
-        return { kcal: Math.round(used), protein: m.protein, carb: carbG, fat };
-      })() : macrosFor(kcal0, proteinG, carb);
+      const mac = macrosLocked(kcal0, proteinG, carb, p.sex, fire);
       const train = !d.rest;
       const peri = !train ? "休息日把蛋白质均匀分到三餐，碳水放在白天，晚上不必刻意加餐。"
         : carb === "high" ? "练前 1–2 小时安排一餐含碳水；练后 1 小时内补充碳水和蛋白质，帮助糖原恢复。"
@@ -843,9 +950,10 @@
         : "小肌群或恢复日：碳水减少，用鸡蛋、鱼、坚果等补足脂肪和蛋白质。";
       return {
         date: d.date, day: d.day, parts: d.parts, rest: !!d.rest, carb, carbName: carb === "high" ? "高碳日" : carb === "low" ? "低碳日" : "中碳日",
-        kcal: mac.kcal, protein: mac.protein, carbG: mac.carb, fat: mac.fat, peri,
+        kcal: mac.kcal, protein: proteinG, carbG: mac.carb, fat: mac.fat, peri,
       };
     });
+    rebalanceWeekKcal(days, target);
     const avg = days.reduce((s, d) => s + d.kcal, 0) / 7;
     const carbH = days.filter(d => d.carb === "high").map(d => d.carbG);
     const carbM = days.filter(d => d.carb === "mid").map(d => d.carbG);
@@ -855,12 +963,12 @@
     const notes = fire ? [
       `先开枪，再瞄准：${p.sex === "女" ? "女" : "男"}初始 ${base.kcal} kcal，前两周碳蛋脂热量比约 5:3:2。`,
       M.whyNotMultiplier(),
-      `脂肪按全天热量约 15%–25%，也可按每天 50–70 g 的懒人法核对。当前目标 ${target} kcal，蛋白质 ${proteinG} g。`,
+      `脂肪按全天热量约 15%–25%，也可按每天 50–70 g 的懒人法核对。当前目标 ${target} kcal，蛋白质 ${proteinG} g（按目标热量约 30% ÷ 4，全周同一克数）。`,
       observe < 14 ? `观察期第 ${observe + 1} 天：先记下晨重和状态，满两周再按周调整碳水。` : "已满两周观察期，可按晨重和状态做周校准。",
       "碳循环仍按当天训练部位微调碳水。数字是起点，需结合体重趋势和教练意见调整。本模块不作医疗营养处方。",
     ] : [
       `基础代谢按 Mifflin-St Jeor 估算 ${Math.round(bmr)} kcal，活动系数 ${act}（经验值），维持热量约 ${tdee} kcal。`,
-      `蛋白质底线 ${proteinG} g/天（${proteinPerKg(p)} g/kg，范围 1.6–2.2；Jäger 2017）。`,
+      `蛋白质底线 ${proteinG} g/天（${proteinPerKg(p)} g/kg，范围 1.6–2.2；Jäger 2017）。${proteinCapped ? "体重较大时蛋白质按热量上限封顶，避免出现一天 300 g 以上的离谱目标。" : ""}`,
       p.goal === "hypertrophy" ? "增肌按适度盈余约 +200–350 kcal，可在下方微调。" : p.goal === "fatloss" ? "减脂按适度缺口约 −300–500 kcal，可在下方微调。" : "维持塑形按接近维持热量安排。",
       "碳循环按当天训练部位划分：大肌群高碳、常规训练中碳、手臂或休息低碳。数字是起点，需结合体重趋势和教练意见调整。本模块不作医疗营养处方。",
     ];
@@ -868,7 +976,7 @@
       ok: !err.length, errors: err, bmr: Math.round(bmr), tdee, activity: act, target, proteinG,
       proteinPerKg: p.weight_kg ? Math.round(proteinG / p.weight_kg * 10) / 10 : proteinPerKg(p),
       goal: p.goal, adjust: p.calorieAdjust || 0, extraKcal, calorieMode: fire ? "fireAim" : "formula",
-      days, weekAvg: Math.round(avg), observeDays: observe,
+      days, weekAvg: Math.round(avg), observeDays: observe, proteinCapped,
       carbOrder: { high: mean(carbH), mid: mean(carbM), low: mean(carbL) },
       notes,
     };
@@ -1668,6 +1776,7 @@
     pickExercise, alternatives, hasEquip, blocked, byEx,
     analyzeView, mergePosture, correctionsOf, applyManualLabels,
     weekPlan, swapMove, bmrOf, dietPlan, videoFeedback, ymd, parseYmd, schemeOf,
+    postureCycle, warmupForDay, proteinTargetOf,
     anthroFromLm, mergeAnthro, mechProfile, variantAdvice, dynamicAngles, restSeconds,
     analyzeSet, parseVoice, lastLoadOf, progressFeedback, applyCheckin,
     scanTriggers, evidencePack, addExperiment, familyOf,
