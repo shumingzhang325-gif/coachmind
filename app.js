@@ -1697,7 +1697,7 @@
       const main = b.kind !== "warm" && b.kind !== "cool";
       return `<div class="pb ${b.kind}"><div class="pbh"><span class="pk">${PARTS[b.kind] ? PARTS[b.kind].name : ""}</span>
         <span class="pm"><button data-act="minus" data-i="${i}" aria-label="减 5 分钟">−</button><b>${b.min}</b><small>分</small><button data-act="plus" data-i="${i}" aria-label="加 5 分钟">＋</button></span></div>
-        <h4>${esc(b.t)}</h4>${b.items.map(x => `<div class="pi">${esc(x)}</div>`).join("")}
+        <h4>${esc(b.t)}</h4>${b.items.map(x => b.kind === "warm" || b.kind === "cool" ? `<div class="pi demo-li">${window.MOVEPHOTOS ? MOVEPHOTOS.textHtml(x) : ""}<span>${esc(x)}</span></div>` : `<div class="pi">${esc(x)}</div>`).join("")}
         ${b.notes.map(n => `<div class="pn">${esc(n)}</div>`).join("")}
         ${main ? `<div class="pba"><button data-act="up" data-i="${i}">上移</button><button data-act="down" data-i="${i}">下移</button><button data-act="del" data-i="${i}">删除</button></div>` : ""}</div>`;
     }).join("");
@@ -1739,6 +1739,7 @@
     });
     if ($("pAddBtn")) $("pAddBtn").onclick = async () => { const blk = lib[Number($("pAdd").value)]; if (blk) { SESSION.add(S, blk, prepOpts(date)); await redo(S); toast(`已加入：${blk.t}`); } };
     if ($("pSide")) $("pSide").onclick = () => startSide(date);
+    demoBind(box);
   }
 
   // ----- 场边模式：按时间线走，到点提醒；结束时记录 RPE 和实际时长（进入负荷监控） -----
@@ -1795,7 +1796,7 @@
       <p class="eyebrow" style="margin-top:18px">${PARTS[b.kind] ? PARTS[b.kind].name : ""}　计划 ${b.min} 分钟</p>
       <h2 class="side-t">${esc(b.t)}</h2>
       <div class="side-clock" id="sdClock">--:--</div>
-      <div class="side-items">${b.items.map(x => `<div>${esc(x)}</div>`).join("")}${b.notes.map(n => `<div class="pn">${esc(n)}</div>`).join("")}</div>
+      <div class="side-items">${b.items.map(x => (b.kind === "warm" || b.kind === "cool") ? `<div class="demo-li">${window.MOVEPHOTOS ? MOVEPHOTOS.textHtml(x) : ""}<span>${esc(x)}</span></div>` : `<div>${esc(x)}</div>`).join("")}${b.notes.map(n => `<div class="pn">${esc(n)}</div>`).join("")}</div>
       <p class="side-next">${nx ? `下一项：${esc(nx.t)}（${nx.min} 分钟）` : "这是最后一项"}</p>
       <div class="side-ctrl"><button class="btn" id="sdPrev" ${r.idx ? "" : "disabled"}>上一项</button><button class="btn" id="sdPause">${r.paused ? "继续" : "暂停"}</button><button class="btn go" id="sdNext">${nx ? "下一项" : "结束"}</button></div>
       <div class="side-ctrl"><button class="btn quiet" id="sdVoice">声音：${SD.voice ? "开" : "关"}</button><button class="btn quiet" id="sdEnd">结束训练</button></div>`;
@@ -1815,6 +1816,7 @@
     };
     $("sdVoice").onclick = () => { SD.voice = !SD.voice; renderSide(); };
     $("sdEnd").onclick = () => { SD.ending = true; renderSide(); };
+    demoBind(box);
     tickSide();
   }
   function tickSide() {
@@ -2333,32 +2335,28 @@
     $("sportGroups").innerHTML = [`<button aria-pressed="${!sportGroup}" data-g="">全部</button>`].concat(G.map(g => `<button aria-pressed="${sportGroup === g.id}" data-g="${g.id}">${g.name}</button>`)).join("");
     $("sportGroups").querySelectorAll("button").forEach(b => b.onclick = () => { sportGroup = b.dataset.g; renderSports(); });
     const list = SPORTLIB.SPORTS.filter(s => !sportGroup || s.group === sportGroup);
-    $("sportGrid").innerHTML = list.map(s => `<button class="sport" data-s="${s.id}">${glyph(s.glyph)}<b>${esc(s.name)}</b><span>${esc(G.find(g => g.id === s.group).name)}　${s.techniques.length} 项技术</span></button>`).join("");
-    $("sportGrid").querySelectorAll(".sport").forEach(b => { b.onclick = () => openSport(b.dataset.s); sportPhoto(b.dataset.s, b); });
+    $("sportGrid").innerHTML = list.map(s => {
+      const src = (window.MOVEPHOTOS && MOVEPHOTOS.sportPhoto(s.id)) || `img/sport-${s.id}.jpg`;
+      return `<button class="sport photo" data-s="${s.id}"><img class="sport-ph" src="${src}" alt="" loading="lazy" decoding="async" data-fb="img/sport-hypertrophy.jpg" onerror="this.onerror=null;this.src=this.dataset.fb"><b>${esc(s.name)}</b><span>${esc(G.find(g => g.id === s.group).name)}　${s.techniques.length} 项技术</span></button>`;
+    }).join("");
+    $("sportGrid").querySelectorAll(".sport").forEach(b => { b.onclick = () => openSport(b.dataset.s); });
   }
-  // 项目照片：仓库里的 img/sport-<项目>.jpg，黑白处理；没有就用线条图标
-  const photoCache = {};
-  const SPORT_PHOTOS = new Set(["sprint", "longjump", "weightlifting", "distance", "gymnastics", "diving", "volleyball", "badminton", "tennis", "basketball", "football"]);
-  function sportPhoto(id, el) {
-    if (window.CM_PREVIEW) return;
-    if (!SPORT_PHOTOS.has(id)) return;
-    const url = `img/sport-${id}.jpg`;
-    const apply = () => { el.style.backgroundImage = `url("${url}")`; el.classList.add("photo"); el.style.filter = ""; };
-    if (photoCache[id] === true) return apply();
-    if (photoCache[id] === false) return;
-    const img = new Image(); img.onload = () => { photoCache[id] = true; apply(); }; img.onerror = () => { photoCache[id] = false; }; img.src = url;
+  function sportPhotoUrl(id) {
+    return (window.MOVEPHOTOS && MOVEPHOTOS.sportPhoto(id)) || `img/sport-${id}.jpg`;
   }
+  function demoBind(root) { if (window.MOVEPHOTOS) MOVEPHOTOS.bind(root || document); }
   function errorRows(er) {
     const row = (k, v) => v && v !== "—" ? `<div class="er"><span>${k}</span><div>${Array.isArray(v) ? v.map(esc).join("<br>") : esc(v)}</div></div>` : "";
     return row("视频里怎么看", er.look) + row("技术原因", er.tech) + row("身体原因", er.body) + row("纠正练习", er.drills) + row("伤病风险", er.risk);
   }
   function openSport(id) {
     const s = SPORTLIB.byId(id), g = SPORTLIB.GROUPS.find(x => x.id === s.group);
-    $("sportHead").classList.remove("photo"); $("sportHead").style.backgroundImage = "";
-    sportPhoto(id, $("sportHead"));
-    $("sportHead").innerHTML = `<div class="sh-glyph">${glyph(s.glyph, 64)}</div><div><div class="sh-path">${esc(g.parent)}　${esc(g.name)}</div><h2 class="big" style="margin:4px 0">${esc(s.name)}</h2><p class="lead" style="margin:0">${esc(g.desc)}</p></div>`;
+    $("sportHead").classList.add("photo"); $("sportHead").style.backgroundImage = "";
+    const sportSrc = sportPhotoUrl(id);
+    $("sportHead").innerHTML = `<img class="sport-ph" src="${sportSrc}" alt="" loading="lazy" decoding="async" data-fb="img/sport-hypertrophy.jpg" onerror="this.onerror=null;this.src=this.dataset.fb"><div><div class="sh-path">${esc(g.parent)}　${esc(g.name)}</div><h2 class="big" style="margin:4px 0">${esc(s.name)}</h2><p class="lead" style="margin:0">${esc(g.desc)}</p></div>`;
     $("sportBody").innerHTML = s.techniques.map(t => `<article class="tech">
       <h3>${esc(t.name)}</h3>
+      ${window.MOVEPHOTOS ? MOVEPHOTOS.sportHtml(id, t.name) : `<img class="demo-img" src="${sportSrc}" alt="${esc(t.name)}" loading="lazy" data-fb="img/sport-hypertrophy.jpg" onerror="this.onerror=null;this.src=this.dataset.fb">`}
       <div class="phases-seq">${t.phases.map((p, i) => `<span><i>${i + 1}</i>${esc(p)}</span>`).join("")}</div>
       <h4>关键技术点</h4><ul class="kp">${t.keyPoints.map(k => `<li>${esc(k)}</li>`).join("")}</ul>
       <h4>常见错误</h4>${t.errors.map(er => `<details class="errd"><summary>${esc(er.error)}</summary>${errorRows(er)}</details>`).join("")}
@@ -2366,6 +2364,7 @@
       <button class="btn go" data-t="${t.id}" style="width:100%;margin-top:14px">分析这个技术的视频</button></article>`).join("") +
       `<p class="lead" style="font-size:13px;margin-top:14px">技术库按项群训练理论组织，内容为教练经验与教材共识，个别数值为经验参考，请结合老师意见使用。</p>`;
     bindPrinciples($("sportBody"));
+    demoBind($("sportBody"));
     $("sportBody").querySelectorAll("button[data-t]").forEach(b => b.onclick = () => {
       const t = SPORTLIB.tech(id, b.dataset.t);
       startNew(t.mode === "general" ? "general" : t.mode, { sportId: id, techId: t.id });
@@ -2438,6 +2437,10 @@
       const guide = M ? `${M.viewName || ""}　${M.guide || ""}`.trim() : "";
       $("liveGuide").hidden = !guide;
       $("liveGuide").textContent = guide;
+    }
+    if ($("liveDemo")) {
+      $("liveDemo").innerHTML = window.MOVEPHOTOS ? MOVEPHOTOS.html(LV.drill, liveMoveName(LV.drill)) : "";
+      demoBind($("liveDemo"));
     }
     if (M) {
       const cfg = window.LIFT ? LIFT.configOf(LV.drill) : null;
@@ -3164,13 +3167,8 @@
     return `头前引 ${m.forwardHeadDeg ?? "–"}°　圆肩倾向 ${m.roundShoulderDeg ?? "–"}°　骨盆 ${m.pelvisHint === "apt" ? "前倾倾向" : m.pelvisHint === "ppt" ? "后倾倾向" : "大致中立"}　膝 ${m.kneeHyper === "notable" ? "超伸倾向" : m.kneeHyper === "mild" ? "接近伸直" : "未见明显超伸"}`;
   }
   function scanGuide(step) {
-    const fig = {
-      stand: `<svg viewBox="0 0 72 88" aria-hidden="true"><circle cx="36" cy="14" r="8" fill="none" stroke="#B8532F" stroke-width="1.6"/><path d="M36 22v28M22 34h28M36 50l-10 26M36 50l10 26" fill="none" stroke="#111111" stroke-width="1.6"/><path d="M18 44c8-10 28-10 36 0" fill="none" stroke="#B8532F" stroke-width="1.4"/></svg>`,
-      ohs: `<svg viewBox="0 0 72 88" aria-hidden="true"><circle cx="36" cy="16" r="7" fill="none" stroke="#B8532F" stroke-width="1.6"/><path d="M36 23v18M20 18l16 10 16-10M36 41l-12 16h24L36 41M24 57l-4 20M48 57l4 20" fill="none" stroke="#111111" stroke-width="1.6"/></svg>`,
-      shoulder: `<svg viewBox="0 0 72 88" aria-hidden="true"><circle cx="30" cy="16" r="7" fill="none" stroke="#B8532F" stroke-width="1.6"/><path d="M30 23v30M30 30l16-18M30 53l-8 24M30 53l10 24" fill="none" stroke="#111111" stroke-width="1.6"/></svg>`,
-      hinge: `<svg viewBox="0 0 72 88" aria-hidden="true"><circle cx="22" cy="28" r="7" fill="none" stroke="#B8532F" stroke-width="1.6"/><path d="M28 32l22 10M50 42v28M50 42l-8 28M28 32l-6 36" fill="none" stroke="#111111" stroke-width="1.6"/></svg>`,
-    };
-    return fig[step] || fig.stand;
+    if (window.MOVEPHOTOS) return MOVEPHOTOS.scanHtml(step, "扫描示范");
+    return `<img src="img/sport-hypertrophy.jpg" alt="扫描示范" loading="lazy" data-fb="img/sport-hypertrophy.jpg" onerror="this.onerror=null;this.src=this.dataset.fb">`;
   }
   function renderFitPosture(box, a, p, head = "") {
     const labels = FITNESS.applyManualLabels(p.posture.labels || {}, p.posture.manual || {});
@@ -3202,7 +3200,7 @@
         <p>本周重点：${(cycle.thisWeekFocus || []).map(esc).join("；")}</p>
         <p class="fit-note">${cycle.later && cycle.later.length ? "后续阶段：" + cycle.later.map(esc).join("　") : "本周期最后阶段：把纠正整合进正式动作。"}</p>
         <p class="fit-note">训练前热身只保留 2–3 个对应当天动作的练习，约 5–8 分钟，不会把全部纠正动作堆进一次热身。</p>
-        <p><b>${esc(cycle.session.title)}</b></p><ul>${(cycle.session.drills || []).map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""; })()}
+        <p><b>${esc(cycle.session.title)}</b></p><ul>${(cycle.session.drills || []).map(x => `<li class="demo-li">${window.MOVEPHOTOS ? MOVEPHOTOS.textHtml(x) : ""}<span>${esc(x)}</span></li>`).join("")}</ul></div>` : ""; })()}
       ${an && an.ratios ? `<div class="fit-card"><h3>身材力学画像</h3>
         <p>股骨/躯干 ${an.ratios.femurTorso ?? "–"}　股骨/胫骨 ${an.ratios.femurTibia ?? "–"}　臂长/躯干 ${an.ratios.armTorso ?? "–"}</p>
         <p>${esc(mech && mech.summary || "")}</p>
@@ -3249,6 +3247,7 @@
       if (b.dataset.k === "anterior") p.anteriorShoulder = on;
       await saveFit(p); renderFit();
     });
+    demoBind(box);
   }
   async function sampleScanVideo(file) {
     const url = URL.createObjectURL(file);
@@ -3347,12 +3346,12 @@
       <p>本周重点：${(cycle.thisWeekFocus || []).map(esc).join("；")}</p>
       <p class="fit-note">${cycle.later && cycle.later.length ? "后续阶段：" + cycle.later.map(esc).join("　") : "本周期最后阶段：把纠正整合进正式动作。"}</p>
       <p class="fit-note">${esc(cycle.note || "")}</p>
-      <p><b>${esc(cycle.session.title)}</b></p><ul>${(cycle.session.drills || []).map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : "";
+      <p><b>${esc(cycle.session.title)}</b></p><ul>${(cycle.session.drills || []).map(x => `<li class="demo-li">${window.MOVEPHOTOS ? MOVEPHOTOS.textHtml(x) : ""}<span>${esc(x)}</span></li>`).join("")}</ul></div>` : "";
     box.innerHTML = head + readyCard + cycleCard + W.notes.map(n => `<p class="fit-note">${esc(n)}</p>`).join("") + W.days.map(d => `
       <article class="fit-card">
         <h3>${esc(d.day)}　${esc(d.parts)}${d.rest ? "" : "　" + (d.carb === "high" ? "高碳" : d.carb === "low" ? "低碳" : "中碳")}</h3>
-        <p>热身激活${d.warmMin ? "　约 " + d.warmMin + " 分钟" : ""}</p><ul>${(d.warm || []).map(x => `<li>${esc(x)}</li>`).join("")}</ul>
-        ${(d.main || []).map(m => `<div class="fit-move"><b>${esc(m.name)}</b><div class="cue">${esc(m.muscles)}</div><div class="sch">${esc(m.scheme)}</div><div class="cue">${esc(m.cue)}</div>
+        <p>热身激活${d.warmMin ? "　约 " + d.warmMin + " 分钟" : ""}</p><ul>${(d.warm || []).map(x => `<li class="demo-li">${window.MOVEPHOTOS ? MOVEPHOTOS.textHtml(x) : ""}<span>${esc(x)}</span></li>`).join("")}</ul>
+        ${(d.main || []).map(m => `<div class="fit-move">${window.MOVEPHOTOS ? MOVEPHOTOS.html(m.id, m.name) : ""}<b>${esc(m.name)}</b><div class="cue">${esc(m.muscles)}</div><div class="sch">${esc(m.scheme)}</div><div class="cue">${esc(m.cue)}</div>
           ${m.reason ? `<div class="cue">${esc(m.reason)}</div>` : ""}
           ${m.alts && m.alts.length ? `<div class="fit-swap"><select data-date="${d.date}" data-from="${m.from}">${m.alts.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join("")}</select><button class="btn sm" data-swap="${d.date}" data-from="${m.from}">替换</button></div>` : ""}
           <button type="button" class="btn fit-detect" data-detect="${m.id}">实时动作检测</button>
@@ -3366,6 +3365,7 @@
       const next = FITNESS.swapMove(W, b.dataset.swap, b.dataset.from, sel.value);
       await saveFit(next.profile); toast("已替换动作"); renderFit();
     });
+    demoBind(box);
     $("fitGoExec").onclick = () => { FIT.pane = "exec"; renderFit(); };
     if ($("fitReadySave")) $("fitReadySave").onclick = async () => {
       p.readiness = p.readiness || {};
@@ -3565,6 +3565,7 @@
           const d = draftOf(m.id, p, m);
           const done = (p.logs || []).filter(x => x.date === today && x.exId === m.id).length;
           return `<article class="fit-card" data-ex="${m.id}">
+            ${window.MOVEPHOTOS ? MOVEPHOTOS.html(m.id, m.name) : ""}
             <h3>${esc(m.name)}</h3>
             <p>${esc(m.scheme)}　已完成 ${done}/${m.sets} 组</p>
             <div class="fit-kg"><button type="button" data-kg="${m.id}" data-d="-2.5">−2.5kg</button><span class="n" id="fitKg-${m.id}">${d.kg} kg × ${d.reps || "–"}</span><button type="button" data-kg="${m.id}" data-d="2.5">＋2.5kg</button></div>
@@ -3649,6 +3650,7 @@
       renderFit();
     });
     box.querySelectorAll("[data-vid]").forEach(b => b.onclick = () => startNew("general", { sportId: "hypertrophy", techId: b.dataset.vid, athleteId: a.id }));
+    demoBind(box);
   }
   function renderFitFile(box, a, p, head = "") {
     const pack = FITNESS.evidencePack(p, a);
@@ -4183,6 +4185,10 @@
     const cur = MOVES.byId(S.moveId);
     if ($("moveNow")) $("moveNow").textContent = cur ? `当前：${cur.name}　${cur.patternName}` : "请选择动作";
     if ($("moveGuide") && cur) $("moveGuide").textContent = `${cur.viewName}：${cur.guide} ${cur.relay}`;
+    if ($("moveDemo")) {
+      $("moveDemo").innerHTML = cur && window.MOVEPHOTOS ? MOVEPHOTOS.html(cur.id, cur.name) : "";
+      demoBind($("moveDemo"));
+    }
     if (cur) setCamFrame($("calibFrame"), cur.view, cur.viewName);
     renderCustomList();
   }
@@ -4231,7 +4237,9 @@
     const R = S.moveReport;
     if (!R || !R.layers) { $("layerBox").innerHTML = ""; if ($("evidencePack")) $("evidencePack").value = S.evidenceText || ""; if ($("aiOut")) $("aiOut").textContent = S.aiText || ""; return; }
     const red = R.framework && R.framework.broken ? `<div class="fit-alert"><b>${esc(R.framework.redline || "停损红线：框架散了就停组或降重")}</b><p>${esc(R.framework.text || "")}</p></div>` : "";
-    $("layerBox").innerHTML = red + `<h3 class="sec">四层评判标准</h3>` + R.layers.map(L => `<div class="layer"><h4>${L.id}. ${esc(L.name)}</h4>${(L.hits || []).map(h => `<p>${esc(h.text)}</p>`).join("")}</div>`).join("");
+    const demo = window.MOVEPHOTOS && (S.moveId || (R.move && R.move.id)) ? MOVEPHOTOS.html(S.moveId || R.move.id, (R.move && R.move.name) || "动作示范") : "";
+    $("layerBox").innerHTML = demo + red + `<h3 class="sec">四层评判标准</h3>` + R.layers.map(L => `<div class="layer"><h4>${L.id}. ${esc(L.name)}</h4>${(L.hits || []).map(h => `<p>${esc(h.text)}</p>`).join("")}</div>`).join("");
+    demoBind($("layerBox"));
     const profile = athleteProfileOf();
     S.evidenceText = window.MOVES ? MOVES.evidencePack({ date: todayStr(), move: R.move, metrics: R.metrics, layers: R.layers, framework: R.framework, profile, feel: S.feel || "", view: R.camera && R.camera.view, occluded: R.occluded, moveId: S.moveId }) : "";
     if ($("evidencePack")) $("evidencePack").value = S.evidenceText;

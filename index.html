@@ -1348,6 +1348,37 @@ input[type="checkbox"]:checked::after { content: ""; width: 6px; height: 11px; b
   .replay-stage[data-mode="pip"].demo #playSynth { max-height: 140px; min-height: 100px; }
 }
 
+/* 项目照片卡：底部暗渐变 + 暖白字，避免深色照片上的深色标题 */
+.sport.photo, .sporthead.photo { color: #F5F2EB; }
+.sport.photo { background-color: #111111; background-size: cover; background-position: center; }
+.sport.photo img.sport-ph { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.sport.photo::before, .sporthead.photo::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 0;
+  background: linear-gradient(to top, rgba(17,17,17,0.82) 0%, rgba(17,17,17,0.28) 55%, rgba(17,17,17,0.08) 100%);
+}
+.sporthead.photo > div { position: relative; z-index: 1; }
+.sport.photo b, .sport.photo span, .sporthead.photo h2, .sporthead.photo .big, .sporthead.photo .lead, .sporthead.photo .sh-path {
+  position: relative; z-index: 1;
+}
+.sport.photo b, .sporthead.photo h2, .sporthead.photo .big { color: #F5F2EB; }
+.sport.photo span, .sporthead.photo .lead, .sporthead.photo .sh-path { color: rgba(245,242,235,0.82); }
+.sporthead.photo { color: #F5F2EB; background-color: #111111; }
+.sporthead.photo img.sport-ph { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.demo-ph { margin: 8px 0; position: relative; }
+.demo-ph img, .fit-guide img, .tech .demo-ph img, .fit-move .demo-ph img, .demo-li img {
+  display: block; width: 100%; max-height: 220px; object-fit: cover; border-radius: 12px; background: #111111;
+}
+.fit-guide { grid-template-columns: 96px 1fr; }
+.fit-guide .demo-ph { margin: 0; }
+.fit-guide .demo-ph img, .fit-guide img { width: 96px; height: 112px; max-height: none; object-fit: cover; }
+.demo-flip { margin-top: 6px; min-height: 36px; border: 1px solid rgba(17,17,17,0.12); background: #FAF8F3; color: #111111; border-radius: 999px; padding: 0 12px; }
+.demo-li { display: grid; grid-template-columns: 72px 1fr; gap: 8px; align-items: center; margin: 6px 0; }
+.demo-li .demo-ph { margin: 0; }
+.demo-li .demo-ph img { width: 72px; height: 72px; max-height: none; }
+.demo-li .demo-flip, .fit-guide .demo-flip { display: none; }
+.fit-move .demo-ph img { max-height: 160px; }
+#moveDemo .demo-ph img, #liveDemo .demo-ph img { max-height: 200px; }
+
 </style>
 </head>
 <body>
@@ -1466,6 +1497,7 @@ input[type="checkbox"]:checked::after { content: ""; width: 6px; height: 11px; b
     </div>
     <div class="move-list" id="moveList"></div>
     <p class="move-now" id="moveNow"></p>
+    <div id="moveDemo"></div>
     <div class="cam-guide" id="moveGuide"></div>
     <details class="custom-box">
       <summary>自定义动作</summary>
@@ -1563,6 +1595,7 @@ input[type="checkbox"]:checked::after { content: ""; width: 6px; height: 11px; b
     <div class="move-list" id="liveMoveList" hidden></div>
   </div>
   <p class="lead live-setup" id="liveSetup"></p>
+  <div id="liveDemo"></div>
   <div class="cam-guide" id="liveGuide"></div>
   <div class="row live-who"><label for="liveAthlete">运动员</label><select id="liveAthlete"></select></div>
   <div class="livestage" id="liveStage">
@@ -1808,6 +1841,7 @@ input[type="checkbox"]:checked::after { content: ""; width: 6px; height: 11px; b
 <script src="fitness.js"></script>
 <script src="food.js"></script>
 <script src="moves.js"></script>
+<script src="move-photos.js"></script>
 <script src="lift.js"></script>
 <script src="replay3d.js"></script>
 <script src="app.js"></script>

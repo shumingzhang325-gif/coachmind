@@ -71,7 +71,7 @@ console.log("\n401 提示与界面文案");
   check(/\.ai-set \{[^}]*z-index:\s*50/.test(html) && /\.ai-card \{[^}]*max-height:\s*calc\(100dvh/.test(html) && /\.ai-card \{[^}]*overflow:\s*auto/.test(html), "设置面板盖过底栏，小屏高度不超过视口并可滚动");
   check(!/workers\.dev/.test(app), "app.js 不再只把 workers.dev 当成无 Key 代理");
   check(/canUseAi/.test(app) && /aiHttpError/.test(app) && /DEEPSEEK_API_KEY/.test(fs.readFileSync("../moves.js", "utf8")), "调用前走 canUseAi，失败时走统一 401 文案");
-  check(/coachmind-v39/.test(sw), "Service Worker 缓存名升到 coachmind-v39");
+  check(/coachmind-v40/.test(sw), "Service Worker 缓存名升到 coachmind-v40");
 }
 
 console.log(fail ? `\n${fail} 项失败 ✗` : "\n全部通过 ✓");
