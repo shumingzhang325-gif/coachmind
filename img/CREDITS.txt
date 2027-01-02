@@ -32,8 +32,14 @@ sport-gymnastics.jpg
   Source: https://unsplash.com/photos/a-gymnast-balances-in-a-handstand-on-the-beam-EIxQkHx4rWk
 
 sport-diving.jpg
-  Photographer: see Unsplash (underwater freediver silhouette)
-  Source: https://images.unsplash.com/photo-1743656619958-68d85790bdb4
+  Photographer: see Unsplash (athlete diving into a pool)
+  Source: https://unsplash.com/photos/photo-1600965962361-9035dbfd1c50
+  CDN: https://images.unsplash.com/photo-1600965962361-9035dbfd1c50
+
+sport-hypertrophy.jpg
+  Photographer: see Unsplash (gym dumbbell rack)
+  Source: https://unsplash.com/photos/photo-1534438327276-14e5300c3a48
+  CDN: https://images.unsplash.com/photo-1534438327276-14e5300c3a48
 
 sport-volleyball.jpg
   Photographer: see Unsplash (beach volleyball spike silhouette at sunset)
